@@ -201,6 +201,10 @@ main { flex: 1; padding: 14px 24px 0; }
 .tile b, .tall b { flex: 1 1 auto; min-width: 2.2em; font-size: 12px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .pct, .tall .pct { flex: none; }
 .tile .pct, .tall .pct { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: -0.02em; }
+/* Currency pairs are six letters, a little wider than tickers: give them the room to show in full. */
+.tile.pair { padding: 0 6px; }
+.tile.pair .top { gap: 3px; }
+.tile.pair b { letter-spacing: -0.03em; }
 .tile.bull .pct, .tall.bull .pct, .card.bull .pct { color: var(--bull-ink); }
 .tile.bear .pct, .tall.bear .pct, .card.bear .pct { color: var(--bear-ink); }
 .bu { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

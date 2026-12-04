@@ -4,7 +4,7 @@
 
 # Global Order Flow
 
-### See where the money is flowing across the whole S&P 500 and crypto, live, on one screen.
+### See where the money is flowing across the whole S&P 500, crypto and forex, live, on one screen.
 
 Every stock rises above the zero line or falls below it, and runs on its own path to a card.<br>
 You see the whole market at once and for each name whether real money is behind the move.
@@ -24,18 +24,22 @@ You see the whole market at once and for each name whether real money is behind 
 <table>
   <tr>
     <td width="66%"><img src="docs/board-crypto.webp" alt="Crypto perpetuals, dark theme"></td>
-    <td width="34%"><img src="docs/phone.webp" alt="The board on a phone"></td>
+    <td width="34%" rowspan="2"><img src="docs/phone.webp" alt="The board on a phone"></td>
+  </tr>
+  <tr>
+    <td width="66%"><img src="docs/board-forex.webp" alt="Forex pairs over the last 4 hours, dark theme"></td>
   </tr>
 </table>
 
-<sub>Screenshots from real sessions on 23 November 2026: US stocks mid-session, crypto perpetuals from Gate.io.</sub>
+<sub>Screenshots from real sessions: US stocks mid-session and crypto perpetuals from Gate.io on 23 November 2026; forex pairs over the last 4 hours, in the Tokyo session on 4 December 2026.</sub>
 
 ## What it is
 
-A **live dashboard** for two markets:
+A **live dashboard** for three markets:
 
 - **US stocks:** all **503 S&P 500 companies**, plus SPY, QQQ, DIA, IWM and popular names outside the index (MSTR, TSM, ARM, SOFI…). Switch between the **Top 50**, **Top 100** (the most-traded today), the **S&P 500**, or **All**.
 - **Crypto:** the **most-traded perpetual futures** (BTC, ETH, SOL, XRP, DOGE…), the **Top 20, 40 or 80**, read live from the exchanges, 24/7.
+- **Forex:** the **seven majors** (EURUSD, GBPUSD, USDJPY…), **every cross between them** (EURJPY, GBPJPY, AUDNZD…), the **Mexican peso, Brazilian real and South African rand**, and the **dollar index (DXY)**. Switch between **Majors**, **Majors + crosses** or **All**, Sunday to Friday around the clock.
 
 For every name it shows:
 
@@ -43,9 +47,9 @@ For every name it shows:
 |---|---|
 | **Direction** | Up, down or flat over the window (the day, the last hour, the last 15 minutes…) |
 | **Build-up** | Is real money behind the move? New positions or heavy volume, or just a quiet drift? |
-| **5 conviction checks** | Does the rest of the picture agree: volume, the shorter window, options or aggressive buyers, the market, the sector? |
+| **5 conviction checks** | Does the rest of the picture agree: volume, the shorter window, options, aggressive buyers or hedge funds, the market, the sector? |
 | **Support & resistance** | From the biggest option positions (put wall / call wall) or the price levels where the most trading happened |
-| **Sectors** | Which sectors lead and which lag, and how many names in each are up or down |
+| **Sectors** | Which sectors lead and which lag, and how many names in each are up or down. For forex, each "sector" is a currency: a strength meter |
 
 Then it gives all of that to you **as data**: copy it into any AI chat with one click, connect it to **Claude** so you can ask questions in plain English, or read it from your own scripts and bots.
 
@@ -75,9 +79,9 @@ Works on Windows, macOS and Linux.
 
 | Part | What it shows |
 |---|---|
-| **Top bar** | Pick the market (US Stocks / Crypto), the time window, and the list (Top 50 / Top 100 / S&P 500 / All). Search any ticker with the search box (or press `/`). |
-| **Status bar** | Whether the US market is open, which session you're seeing, and when the data last updated. On weekends it shows the last session. |
-| **Spread strip** | Every name as a dot, placed by its move: the shape of the market at a glance. The diamond is the benchmark (SPY for stocks, BTC for crypto). |
+| **Top bar** | Pick the market (US Stocks / Crypto / Forex), the time window, and the list (Top 50 / Top 100 / S&P 500 / All). Search any ticker with the search box (or press `/`). |
+| **Status bar** | Whether the market is open, which session (or FX day) you're seeing, and when the data last updated. On weekends it shows the last session. |
+| **Spread strip** | Every name as a dot, placed by its move: the shape of the market at a glance. The diamond is the benchmark (SPY for stocks, BTC for crypto, DXY for forex). |
 | **Sectors** (left) | Each sector's middle move, the best on top. The thin bar under each shows how many of its names are up (green), flat (grey) or down (red). Hover a sector to light up its names. |
 | **Chart** | Each name's move through the window, starting from 0%. The five biggest movers on each side are bold and labelled; the dotted line is the benchmark. |
 | **Tunnels** | All rising lines squeeze through the green tunnel, all falling ones through the red, then fan out to their tiles. |
@@ -107,23 +111,31 @@ Works on Windows, macOS and Linux.
 | ↓ | Heavier than usual | **Sold on heavy volume** |
 | ↓ | Lighter than usual | **Falling on light volume** |
 
+**Forex** has no central volume at all: spot currencies trade between banks, and no one sees the total. The nearest thing that is free, public and real is the **CME currency futures** (euro, yen, pound, franc, Canadian, Australian and New Zealand dollar, peso, real and rand), which trade on an exchange with volume every five minutes. So each pair reads the same four build-ups as stocks, from **its currencies' futures volume** against their usual pace for that time of the FX day:
+
+- **EURUSD** reads the euro future; **USDJPY** the yen future; a cross like **EURJPY** both together; **DXY** the euro, yen, pound, Canadian dollar and franc futures.
+- The volume is in US dollars, from the busier of the two nearest contract months bar by bar, so the quarterly roll from one month to the next doesn't fake a collapse in volume.
+- The futures run about **10 minutes behind** spot; the newest bars count once their volume arrives.
+
+The FX day runs **17:00 to 17:00 New York** (the "New York close" that daily FX moves are measured from), so the **Day** window is the move since 17:00 New York. The other windows are the last **4 hours** and the last **hour**.
+
 ### The five conviction checks
 
 Each card shows five dots (filled = holds, hollow = doesn't, grey = can't be measured):
 
-1. **Participation:** new positions opened (crypto), or volume above its usual pace (stocks)
+1. **Participation:** new positions opened (crypto), or volume above its usual pace (stocks; the currencies' futures for forex)
 2. **The shorter window agrees:** for example, the last hour points the same way as the day
-3. **Flow agrees:** aggressive buyers vs sellers (crypto), or call vs put option volume (stocks)
-4. **The market agrees:** SPY or BTC moved the same way
-5. **The sector agrees:** the name's sector leans the same way
+3. **Flow agrees:** aggressive buyers vs sellers (crypto), call vs put option volume (stocks), or, for forex, **hedge funds positioned the same way**: in the CFTC's weekly report, did leveraged funds add to the pair's base currency (and cut its quote currency)? It's last week's slow money, not today's flow, and the card says which week.
+4. **The market agrees:** SPY or BTC moved the same way. For forex, **the dollar (DXY) agrees**, the right way round: EURUSD falls when the dollar rises. A cross like EURJPY has no dollar in it, so this check is grey there.
+5. **The sector agrees:** the name's sector leans the same way. Forex sectors are **base currencies** (all the EUR pairs, all the GBP pairs, all the USD pairs…), so this asks whether the move is that currency's own, across its pairs, or only this one pair's.
 
 The **big cards** go to the names with the best mix of a big move, strong participation and passed checks, so the biggest mover doesn't always get a card.
 
 ### Support, resistance and the zone
 
 - **Option walls** (the 100 most-traded stocks, plus BTC and ETH): **support** is the strike with the most put options open below the price; **resistance** is the strike with the most call options open above it.
-- **Volume shelves** (everything else): the price levels where the most trading happened over the last two sessions. An empty resistance just means the price is above everywhere it traded recently.
-- **Zone:** the 15-minute stretch where the most new positions (crypto) or volume (stocks) came in while the price moved the name's way.
+- **Volume shelves** (everything else, and all of forex): the price levels where the most trading happened over the last two sessions. For forex, that's the spot prices where the most futures volume traded. An empty resistance just means the price is above everywhere it traded recently. There are no free FX option walls, so forex uses shelves only.
+- **Zone:** the 15-minute stretch where the most new positions (crypto) or volume (stocks, forex futures) came in while the price moved the name's way.
 
 ## Use it with AI
 
@@ -170,6 +182,7 @@ Keep the board running (`npm start`), then just ask:
 > Find bullish stocks with heavy buying and at least 4 of 5 checks.
 > Give me the full reading on NVDA. Where are its put and call walls?
 > Which crypto perps show short build-up on the 4h window?
+> Which currencies are strongest today, and which forex pairs are sold on heavy futures volume?
 
 Claude gets four tools: `get_market_board`, `find_setups`, `get_symbol` and `get_status`. It works the same in any app that supports MCP (Cursor, Windsurf and others).
 
@@ -178,8 +191,10 @@ Claude gets four tools: `get_market_board`, `find_setups`, `get_symbol` and `get
 ```bash
 npm run flow                                          # the US board brief
 npm run flow -- crypto --window 4h
+npm run flow -- forex --universe majors               # the forex majors and DXY
 npm run flow -- us --side bullish --min-checks 4 --fresh   # filtered setups
 npm run flow -- us --symbol AAPL                      # one name in full
+npm run flow -- forex --symbol EURUSD                 # one currency pair in full
 ```
 
 ## Build your own AI trading system
@@ -196,9 +211,10 @@ The board does the hard part (collecting the data and reading it) and hands you 
 ```bash
 npm run paper-bot              # US stocks
 npm run paper-bot -- crypto    # crypto
+npm run paper-bot -- forex     # currency pairs
 ```
 
-Every 5 minutes it asks the board for the strongest setups, opens paper trades (stop at support or resistance, target at 2× the risk), closes them at the stop, the target or the end of the session, and writes every trade to `paper-trades.csv`. Its rules are about 30 lines in [`examples/paper-bot.mjs`](examples/paper-bot.mjs). Change them and compare.
+Every 5 minutes it asks the board for the strongest setups, opens paper trades (stop at support or resistance, target at 2× the risk), closes them at the stop, the target or the end of the session (forex: the weekend), and writes every trade to `paper-trades.csv`. Its rules are about 30 lines in [`examples/paper-bot.mjs`](examples/paper-bot.mjs). Change them and compare.
 
 **Step 4: Measure.** Let it run for weeks across different market days (up days, down days, quiet days). Open `paper-trades.csv` in Excel or Google Sheets: win rate, average win vs average loss, worst losing streak. A rule that only works on one kind of day isn't a rule yet.
 
@@ -235,12 +251,16 @@ While the board runs, these are open on `http://localhost:5199`:
 | `GET /api/health` | What's loaded, if the US market is open, when it last refreshed |
 | `GET /api/flow/us` | The whole board: breadth, sectors, every name with side, build-up, checks, levels |
 | `GET /api/flow/crypto?window=4h&universe=top20` | Same for crypto, with a window and list |
+| `GET /api/flow/forex?universe=majors` | Same for forex |
 | `GET /api/flow/us?side=bullish&minChecks=4&limit=10` | Filtered setups, strongest first |
 | `GET /api/flow/us?format=text` | The plain-text brief (what **Copy for AI** copies) |
 | `GET /api/flow/us/NVDA` | One name in full, with its 5-minute candles |
+| `GET /api/flow/forex/EURUSD` | One currency pair in full (`EUR/USD` and `eur-usd` work too), with the futures it reads and hedge funds' positioning |
 | `GET /api/market/us` | The raw market data the board is drawn from |
 
-**Filters:** `window` (US: `day`, `1h`, `15m` · crypto: `24h`, `4h`, `1h`), `universe` (US: `top50`, `top100`, `sp500`, `all` · crypto: `top20`, `top40`, `top80`), `side` (`bullish`, `bearish`, `rangebound`), `minChecks` (0–5), `buildUp` (e.g. `LONG_BUILD,ACCUMULATION`), `fresh=true` (only moves with new money behind them), `sector`, `limit`. Add `&pretty` for readable JSON. `GET /api` lists everything.
+**Filters:** `window` (US: `day`, `1h`, `15m` · crypto: `24h`, `4h`, `1h` · forex: `day`, `4h`, `1h`), `universe` (US: `top50`, `top100`, `sp500`, `all` · crypto: `top20`, `top40`, `top80` · forex: `majors`, `g10`, `all`), `side` (`bullish`, `bearish`, `rangebound`), `minChecks` (0–5), `buildUp` (e.g. `LONG_BUILD,ACCUMULATION`; forex uses the US codes), `fresh=true` (only moves with new money behind them), `sector` (forex: a base currency such as `EUR`), `limit`. Add `&pretty` for readable JSON. `GET /api` lists everything.
+
+Forex readings add `volumeFrom` (which CME futures the volume comes from), `futuresVolumeUsd` (traded in the window) and `hedgeFunds` (the CFTC week and each currency's net position change, as a share of open interest).
 
 ## Where the data comes from
 
@@ -251,6 +271,9 @@ While the board runs, these are open on `http://localhost:5199`:
 | **US option walls** | Cboe delayed option quotes, expiries in the next 35 days | About once a day per stock (open interest only changes overnight) |
 | **Crypto** | **Binance**, or **Bybit** where Binance is blocked, or **Gate.io** where both are blocked (including the United States). It picks automatically. | Every minute |
 | **BTC & ETH option walls** | Deribit | On load |
+| **Forex prices** | Yahoo Finance spot rates (`EURUSD=X`…) and the ICE dollar index (`DX-Y.NYB`), 5-minute bars | Every 2 minutes while FX is open; every 15 minutes over the weekend |
+| **Forex volume** | CME currency futures on Yahoo Finance (the two nearest months of `6E`, `6J`, `6B`, `6S`, `6C`, `6A`, `6N`, `6M`, `6L`, `6Z`) | Same; the futures run about 10 minutes behind |
+| **Forex positioning** | The CFTC's weekly Traders in Financial Futures report, from its [open-data API](https://publicreporting.cftc.gov) | Positions as of Tuesday, published Friday; read every 6 hours |
 
 Everything is fetched **by your own computer**, from public sources, without keys. These are free, unofficial sources: perfect for a personal dashboard, but not a licensed real-time feed. Check each provider's terms before using the data commercially.
 
@@ -268,8 +291,10 @@ Everything works out of the box. To change something, copy `flow.config.example.
 | `us.optionWalls` | `true` | `false` skips options entirely (volume shelves only) |
 | `crypto.count` | `80` | How many perpetuals to load |
 | `crypto.exchange` | `auto` | Or pin one: `binance`, `bybit`, `gate` |
+| `forex.refreshMinutes` | `2` | Minutes between forex refreshes while FX is open |
+| `forex.positioning` | `true` | `false` skips the CFTC report (the hedge-funds check turns grey) |
 
-Environment variables work too: `PORT=5200 npm start`, `FLOW_DEMO=1`, `FLOW_US=0` (crypto only), `FLOW_CRYPTO=0` (US only). The crypto coin list and sectors are in `src/data/universe.ts`.
+Environment variables work too: `PORT=5200 npm start`, `FLOW_DEMO=1`, `FLOW_US=0`, `FLOW_CRYPTO=0`, `FLOW_FOREX=0` (turn a market off). The crypto coin list and sectors are in `src/data/universe.ts`; the forex pairs, their futures and CFTC codes are in `src/data/forex.ts`.
 
 ## All commands
 
@@ -294,6 +319,10 @@ Environment variables work too: `PORT=5200 npm start`, `FLOW_DEMO=1`, `FLOW_US=0
 
 **Is it real-time?** Close to it. Crypto updates every minute. US bars update every 3 minutes and can trail the market by a few minutes. Option data is delayed and changes once a day. Don't use it for split-second trading.
 
+**Why does forex use futures volume, not the pair's own?** Because spot FX has none you can see: it trades between banks and brokers, with no central exchange or tape. The CME currency futures are the biggest exchange-traded window onto the same currencies, so their volume against its usual pace is an honest read of participation. It's the currency's activity, not the pair's: EURJPY reads the euro and yen futures together.
+
+**Forex says "Market closed".** It's the weekend: FX trades from Sunday 17:00 to Friday 17:00 New York. The board shows Friday's FX day until Sunday's open.
+
 **Some stocks show no support or resistance.** Only the 100 most-traded stocks get option walls (raise `us.optionsTop` if you like). The rest use volume shelves, and a stock at its highs has no traded level above it yet.
 
 **"Port 5199 is already in use".** Another copy is running, or another app uses that port. Close it, or pick another port: `PORT=5200 npm start` (Windows PowerShell: `$env:PORT=5200; npm start`).
@@ -307,9 +336,9 @@ Environment variables work too: `PORT=5200 npm start`, `FLOW_DEMO=1`, `FLOW_US=0
 ## Project layout
 
 ```
-server/     the local server: S&P 500 engine, crypto engine, JSON API, MCP server
+server/     the local server: S&P 500 engine, crypto engine, forex engine, JSON API, MCP server
 src/model/  the logic: sides, build-up, checks, levels, zones, sectors, AI brief
-src/data/   crypto feeds, demo market, coin and sector lists, S&P 500 list
+src/data/   crypto feeds, demo market, coin, currency and sector lists, S&P 500 list
 src/ui/     the board, detail panel, phone layout, search
 examples/   paper-trading bot, AI prompts
 scripts/    terminal tools

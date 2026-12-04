@@ -4,7 +4,8 @@
  *
  * Lets Claude (Desktop or Code), Cursor, or any app that speaks the Model
  * Context Protocol read the live board: the market's breadth and sectors,
- * the strongest setups, and any single name in full.
+ * the strongest setups, and any single name in full, for US stocks, crypto
+ * perpetuals and forex.
  *
  * It reads from the board running on your computer, so start that first
  * (npm start). Setup steps are in the README under "Connect it to Claude".
@@ -47,11 +48,12 @@ const query = params => {
   return s ? `?${s}` : '';
 };
 
-const market = z.enum(['us', 'crypto']).describe('"us" for US stocks (S&P 500), "crypto" for crypto perpetual futures');
+const MARKET_NAMES = { us: 'US', crypto: 'crypto', forex: 'forex' };
+const market = z.enum(['us', 'crypto', 'forex']).describe('"us" for US stocks (S&P 500), "crypto" for crypto perpetual futures, "forex" for currency pairs (majors, crosses, a few emerging) with the dollar index');
 const windowArg = z.enum(['day', '1h', '15m', '24h', '4h']).optional()
-  .describe('Time window. US: day (since the previous close), 1h, 15m. Crypto: 24h, 4h, 1h. Default: day for US, 24h for crypto.');
-const universe = z.enum(['top50', 'top100', 'sp500', 'all', 'top20', 'top40', 'top80']).optional()
-  .describe('Which names. US: top50, top100 (most traded today), sp500, all (adds popular non-S&P names). Crypto: top20, top40, top80. Default: sp500 / top40.');
+  .describe('Time window. US: day (since the previous close), 1h, 15m. Crypto: 24h, 4h, 1h. Forex: day (since the 17:00 New York close), 4h, 1h. Default: day for US and forex, 24h for crypto.');
+const universe = z.enum(['top50', 'top100', 'sp500', 'all', 'top20', 'top40', 'top80', 'majors', 'g10']).optional()
+  .describe('Which names. US: top50, top100 (most traded today), sp500, all (adds popular non-S&P names). Crypto: top20, top40, top80. Forex: majors (the seven USD majors and DXY), g10 (majors and their crosses), all (adds MXN, BRL, ZAR). Default: sp500 / top40 / g10.');
 
 const server = new McpServer({ name: 'global-order-flow', version: '2.0.0' });
 
@@ -67,7 +69,7 @@ server.registerTool('get_market_board', {
 
 server.registerTool('find_setups', {
   title: 'Find setups on the board',
-  description: 'Filter the board, strongest first. Example: bullish US stocks with fresh buying and at least 4 of 5 conviction checks. Build-up codes: crypto LONG_BUILD, SHORT_COVER, SHORT_BUILD, LONG_UNWIND; US ACCUMULATION (bought on heavy volume), DRIFT_UP, DISTRIBUTION (sold on heavy volume), DRIFT_DOWN.',
+  description: 'Filter the board, strongest first. Example: bullish US stocks with fresh buying and at least 4 of 5 conviction checks. Build-up codes: crypto LONG_BUILD, SHORT_COVER, SHORT_BUILD, LONG_UNWIND; US and forex ACCUMULATION (bought on heavy volume), DRIFT_UP, DISTRIBUTION (sold on heavy volume), DRIFT_DOWN. Forex reads volume from the CME currency futures, since spot FX has no central volume.',
   inputSchema: {
     market,
     window: windowArg,
@@ -76,7 +78,7 @@ server.registerTool('find_setups', {
     min_checks: z.number().int().min(0).max(5).optional().describe('Minimum conviction checks that hold (0–5).'),
     build_up: z.array(z.enum(['LONG_BUILD', 'SHORT_COVER', 'SHORT_BUILD', 'LONG_UNWIND', 'ACCUMULATION', 'DRIFT_UP', 'DISTRIBUTION', 'DRIFT_DOWN', 'NEUTRAL'])).optional(),
     fresh_only: z.boolean().optional().describe('Only names with new positions or heavy volume behind the move.'),
-    sector: z.string().optional().describe('Sector name, e.g. Technology, Energy, Layer 1, Memes.'),
+    sector: z.string().optional().describe('Sector name, e.g. Technology, Energy, Layer 1, Memes. Forex sectors are base currencies: EUR, GBP, USD, AUD, NZD, CAD, CHF.'),
     limit: z.number().int().min(1).max(100).optional().describe('Default 15.'),
   },
   annotations: { readOnlyHint: true, openWorldHint: true },
@@ -89,13 +91,13 @@ server.registerTool('find_setups', {
     const extra = a.openInterestChangePct != null ? `OI ${a.openInterestChangePct}%` : a.relativeVolume != null ? `RVOL ${a.relativeVolume}x` : '';
     return `${a.symbol} (${a.sector}) ${a.changePct > 0 ? '+' : ''}${a.changePct}% · ${a.buildUp.label} · ${a.conviction.held}/${a.conviction.counted} checks · ${extra} · ${lv}`;
   });
-  return text(`${rows.length} match${rows.length === 1 ? '' : 'es'} on the ${m === 'us' ? 'US' : 'crypto'} board (${b.window} window, as of ${b.asOf}${b.marketOpen === false ? ', market closed' : ''}):\n${rows.join('\n') || 'none'}\n\nReadings for information only, not investment advice.`);
+  return text(`${rows.length} match${rows.length === 1 ? '' : 'es'} on the ${MARKET_NAMES[m]} board (${b.window} window, as of ${b.asOf}${b.marketOpen === false ? ', market closed' : ''}):\n${rows.join('\n') || 'none'}\n\nReadings for information only, not investment advice.`);
 });
 
 server.registerTool('get_symbol', {
   title: 'Read one name in full',
-  description: 'Everything the board knows about one stock or coin: its move, side and rank, build-up, each conviction check with the reason, support and resistance (option walls or volume shelves), the zone where positions were added, and open interest, funding or relative volume.',
-  inputSchema: { market, symbol: z.string().describe('Ticker, e.g. NVDA, SPY, BRK.B, BTC, SOL.'), window: windowArg },
+  description: 'Everything the board knows about one stock, coin or currency pair: its move, side and rank, build-up, each conviction check with the reason, support and resistance (option walls or volume shelves), the zone where positions were added, and open interest, funding, relative volume or (forex) futures volume and hedge-fund positioning.',
+  inputSchema: { market, symbol: z.string().describe('Ticker, e.g. NVDA, SPY, BRK.B, BTC, SOL, EURUSD, USDJPY, DXY.'), window: windowArg },
   annotations: { readOnlyHint: true, openWorldHint: true },
 }, async ({ market: m, symbol, window: w }) => {
   const r = await call(`/api/flow/${m}/${encodeURIComponent(symbol.toUpperCase())}${query({ window: w, format: 'text' })}`, 'text');
@@ -104,7 +106,7 @@ server.registerTool('get_symbol', {
 
 server.registerTool('get_status', {
   title: 'Is the board running?',
-  description: 'Whether the board is running, which markets are loaded, if the US market is open, and when data last refreshed.',
+  description: 'Whether the board is running, which markets are loaded, if the US and forex markets are open, and when data last refreshed.',
   inputSchema: {},
   annotations: { readOnlyHint: true },
 }, async () => {

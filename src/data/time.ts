@@ -78,4 +78,37 @@ export function nextUsOpenCheck(at: number): number {
 
 export const usSessionOf = (date: string) => ({ open: nyTime(date, 9, 30), close: nyTime(date, 16, 0) });
 
+/*
+ * The FX day. Currencies trade around the clock from Sunday 17:00 to Friday 17:00 New York, and each
+ * day runs from 17:00 to 17:00 New York (the "New York close" that daily FX moves are measured from).
+ * A day is named by the date it closes on, so Sunday evening already belongs to Monday.
+ */
+
+/** 5-minute slots in one FX day. */
+export const FX_SLOTS = 288;
+
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+
+/** The FX date a moment belongs to, or null over the weekend (Friday 17:00 to Sunday 17:00 New York). Holidays are not known here. */
+export function fxDateOf(at: number): string | null {
+  const { date } = nyDate(at);
+  const d = at >= nyTime(date, 17, 0) ? addDays(date, 1) : date;
+  const wd = weekdayOf(d);
+  return wd === 0 || wd === 6 ? null : d;
+}
+
+/** An FX day's open (17:00 New York the evening before) and close (17:00 New York on the date). */
+export const fxSessionOf = (date: string) => ({ open: nyTime(addDays(date, -1), 17, 0), close: nyTime(date, 17, 0) });
+
+/** The FX day open at `at`, or over the weekend the Friday before. */
+export function lastFxDay(at: number): { date: string; open: number; close: number } {
+  let date = fxDateOf(at);
+  if (!date) {
+    date = nyDate(at).date;
+    while (weekdayOf(date) !== 5) date = addDays(date, -1);
+  }
+  return { date, ...fxSessionOf(date) };
+}
+
 export const floorTo = (t: number, step: number) => Math.floor(t / step) * step;

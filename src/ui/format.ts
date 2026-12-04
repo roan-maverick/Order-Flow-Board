@@ -7,16 +7,17 @@ export const signedPct = (v: number | null | undefined, digits = 2) => {
 /** Tighter, for tiles: two decimals under 10%, one above. */
 export const tilePct = (v: number) => signedPct(v, Math.abs(v) >= 10 ? 1 : 2);
 
-/** Prices from $0.000012 to $104,000 with sensible precision. */
-export function price(v: number | null | undefined): string {
+/** Prices from $0.000012 to $104,000 with sensible precision, or with exactly `decimals` (currency pairs: EURUSD 5, USDJPY 3). */
+export function price(v: number | null | undefined, decimals?: number | null): string {
   if (v == null || !Number.isFinite(v)) return '—';
+  if (decimals != null) return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const abs = Math.abs(v);
   const digits = abs >= 10000 ? 0 : abs >= 100 ? 2 : abs >= 1 ? 2 : abs >= 0.01 ? 4 : abs >= 0.0001 ? 6 : 8;
   return v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-export function signedPrice(v: number): string {
-  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${price(Math.abs(v))}`;
+export function signedPrice(v: number, decimals?: number | null): string {
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${price(Math.abs(v), decimals)}`;
 }
 
 export function compactUsd(v: number | null | undefined): string {
@@ -63,9 +64,10 @@ export const SHORT_BUILDUP: Record<string, string> = {
   NEUTRAL: 'No new positions',
 };
 
-/** About four significant digits, for tight spaces (levels and zones on cards). */
-export function shortPrice(v: number | null | undefined): string {
+/** About four significant digits, for tight spaces (levels and zones on cards). Currency pairs: to the pip (one decimal fewer than quoted). */
+export function shortPrice(v: number | null | undefined, decimals?: number | null): string {
   if (v == null || !Number.isFinite(v)) return '—';
+  if (decimals != null) return v.toFixed(Math.max(0, decimals - 1));
   const abs = Math.abs(v);
   if (abs >= 10000) return Math.round(v).toLocaleString('en-US');
   if (abs >= 1000) return v.toLocaleString('en-US', { maximumFractionDigits: 0 });

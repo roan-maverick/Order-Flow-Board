@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseConstituents, parseCsv, yahooSymbol } from './us/sp500';
 import { parseYahooChart } from './us/yahoo';
 import { cboeSymbol, parseCboeChain } from './us/cboe';
@@ -135,6 +135,16 @@ describe('settings', () => {
     expect(cfg.demo).toBe(true);
     expect(cfg.crypto.count).toBe(150); // capped
     expect(cfg.us.optionsTop).toBe(100);
+    expect(cfg.forex).toMatchObject({ enabled: true, refreshMinutes: 2, positioning: true });
+  });
+
+  it('turns the forex board off on request', () => {
+    const cfg = loadConfig({ FLOW_FOREX: '0' }, '/nonexistent/flow.config.json');
+    expect(cfg.forex.enabled).toBe(false);
+    const store = new Store({ ...cfg, demo: true }, () => {});
+    expect(store.forex).toBeNull();
+    expect(store.snapshot('forex').status).toMatchObject({ mode: 'off', message: 'the forex board is turned off in the settings' });
+    expect(store.snapshot('us').status.mode).toBe('demo');
   });
 });
 
@@ -144,6 +154,7 @@ describe('API', () => {
     const url = new URL(path, 'http://x');
     return handleApi(url.pathname, url.searchParams, store, ifNoneMatch);
   };
+  afterEach(() => vi.useRealTimers());
 
   it('lists the endpoints and reports health', () => {
     expect(get('/api').status).toBe(200);
@@ -172,7 +183,44 @@ describe('API', () => {
     expect(get('/api/flow/us/NOPE').status).toBe(404);
     expect(get('/api/flow/us?window=24h').status).toBe(400);
     expect(get('/api/flow/us?minChecks=9').status).toBe(400);
-    expect(get('/api/flow/forex').status).toBe(404);
+    expect(get('/api/flow/bonds').status).toBe(404);
+  });
+
+  it('serves the forex board, its brief and a pair however it is written', () => {
+    // Mid-morning in New York on an ordinary Wednesday: the FX day already has 17 hours of bars, whenever the suite runs.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.parse('2026-11-18T15:00:00Z'));
+    const board = get('/api/flow/forex').body as { market: string; benchmark: { symbol: string }; counts: { total: number }; sectors: Array<{ name: string }> };
+    expect(board.market).toBe('forex');
+    expect(board.benchmark.symbol).toBe('DXY');
+    expect(board.counts.total).toBe(29); // the default list: majors and their crosses
+    expect(board.sectors.map(s => s.name)).toContain('Euro (EUR)');
+    expect((get('/api/flow/forex?universe=majors').body as { counts: { total: number } }).counts.total).toBe(8);
+    expect(get('/api/flow/forex?universe=top50').status).toBe(400);
+    expect(get('/api/flow/forex?window=24h').status).toBe(400);
+    for (const w of ['day', '4h', '1h']) expect(get(`/api/flow/forex?window=${w}`).status).toBe(200);
+    const text = get('/api/flow/forex?format=text');
+    expect(String(text.body)).toContain('GLOBAL ORDER FLOW: FOREX');
+    for (const written of ['EURUSD', 'eurusd', 'EUR%2FUSD', 'eur-usd', 'EURUSD=X']) {
+      expect((get(`/api/flow/forex/${written}`).body as { symbol: string }).symbol).toBe('EURUSD');
+    }
+    const pair = get('/api/flow/forex/USDMXN').body as { symbol: string; volumeFrom: string; hedgeFunds: unknown; candles: unknown[] };
+    expect(pair.symbol).toBe('USDMXN'); // outside the default list, still found
+    expect(pair.volumeFrom).toBe('CME MXN futures');
+    expect(pair.candles.length).toBeGreaterThan(100);
+    const setups = get('/api/flow/forex?buildUp=ACCUMULATION,DISTRIBUTION&limit=5').body as { results: Array<{ buildUp: { code: string } }> };
+    for (const r of setups.results) expect(['ACCUMULATION', 'DISTRIBUTION']).toContain(r.buildUp.code);
+    const h = get('/api/health').body as { markets: { forex: { mode: string; names: number } } };
+    expect(h.markets.forex).toMatchObject({ mode: 'demo', names: 32 });
+  });
+
+  it('leaves the US and crypto answers as they were', () => {
+    const us = get('/api/flow/us/NVDA').body as Record<string, unknown>;
+    expect(us).not.toHaveProperty('volumeFrom');
+    expect(us).not.toHaveProperty('hedgeFunds');
+    const api = get('/api').body as { parameters: { window: Record<string, string[]>; universe: Record<string, string[]> } };
+    expect(api.parameters.window).toEqual({ us: ['day', '1h', '15m'], crypto: ['24h', '4h', '1h'], forex: ['day', '4h', '1h'] });
+    expect(api.parameters.universe.crypto).toEqual(['top20', 'top40', 'top80']);
   });
 
   it('answers a malformed address with 400 instead of failing', () => {

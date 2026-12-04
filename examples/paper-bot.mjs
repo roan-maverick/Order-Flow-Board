@@ -18,6 +18,7 @@
  *
  *   node examples/paper-bot.mjs              US stocks
  *   node examples/paper-bot.mjs crypto       crypto perpetuals
+ *   node examples/paper-bot.mjs forex        currency pairs
  *
  * Settings (environment variables): FLOW_URL, EVERY_MINUTES (default 5),
  * MIN_CHECKS (default 4), MAX_OPEN (default 5), RISK_USD (default 100 per trade).
@@ -28,7 +29,9 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 
-const MARKET = process.argv[2] === 'crypto' ? 'crypto' : 'us';
+const MARKET = ['crypto', 'forex'].includes(process.argv[2]) ? process.argv[2] : 'us';
+// US stocks close every day, forex for the weekend; crypto never does.
+const CLOSES = MARKET !== 'crypto';
 const BASE = (process.env.FLOW_URL ?? 'http://127.0.0.1:5199').replace(/\/$/, '');
 const EVERY = Number(process.env.EVERY_MINUTES ?? 5) * 60_000;
 const MIN_CHECKS = Number(process.env.MIN_CHECKS ?? 4);
@@ -80,11 +83,11 @@ async function round() {
     const hitTarget = t.direction === 'long' ? p >= t.target : p <= t.target;
     if (hitStop) await close(t, t.stop, 'stop');
     else if (hitTarget) await close(t, t.target, 'target');
-    else if (MARKET === 'us' && board.marketOpen === false) await close(t, p, 'session end');
+    else if (CLOSES && board.marketOpen === false) await close(t, p, 'session end');
   }
 
-  // 2. Open new ones (US: only while the market is open).
-  if (MARKET === 'us' && board.marketOpen === false) return;
+  // 2. Open new ones (US and forex: only while the market is open).
+  if (CLOSES && board.marketOpen === false) return;
   const held = new Set(state.open.map(t => t.symbol));
   for (const a of board.results.filter(a => a.side !== 'rangebound' && !a.isBenchmark)) {
     if (state.open.length >= MAX_OPEN) break;
@@ -101,7 +104,7 @@ async function round() {
   await writeFile(STATE, JSON.stringify(state, null, 1));
 }
 
-console.log(`Paper bot on the ${MARKET === 'us' ? 'US' : 'crypto'} board · every ${EVERY / 60_000} min · min ${MIN_CHECKS} checks · $${RISK_USD} risk per trade. Fake money only. Ctrl+C to stop.`);
+console.log(`Paper bot on the ${{ us: 'US', crypto: 'crypto', forex: 'forex' }[MARKET]} board · every ${EVERY / 60_000} min · min ${MIN_CHECKS} checks · $${RISK_USD} risk per trade. Fake money only. Ctrl+C to stop.`);
 const loop = async () => {
   try { await round(); } catch (e) { console.log(`  board not reachable (${e.message}). Is "npm start" running?`); }
   setTimeout(loop, EVERY);

@@ -29,5 +29,10 @@
     "count": 80,
     "refreshSeconds": 60,
     "exchange": "auto"
+  },
+  "forex": {
+    "enabled": true,
+    "refreshMinutes": 2,
+    "positioning": true
   }
 }

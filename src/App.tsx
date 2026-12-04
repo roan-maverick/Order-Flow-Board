@@ -3,7 +3,7 @@ import { toPng } from 'html-to-image';
 import { BRAND } from './config';
 import type { MarketId } from './data/types';
 import { useMarket, type MarketState } from './hooks/useMarket';
-import { buildFlow, WINDOWS, type Flow, type WindowId } from './model/flow';
+import { buildFlow, shortDate, WINDOWS, type Flow, type WindowId } from './model/flow';
 import { boardText } from './model/report';
 import { selectUniverse, UNIVERSES, universeDef, type UniverseId } from './model/universe';
 import { Board } from './ui/Board';
@@ -18,6 +18,7 @@ import { PaletteContext, usePalette } from './ui/usePalette';
 const MARKETS: Array<{ id: MarketId; label: string; long: string }> = [
   { id: 'us', label: 'US Stocks', long: 'US stocks' },
   { id: 'crypto', label: 'Crypto', long: 'Crypto perpetual futures' },
+  { id: 'forex', label: 'Forex', long: 'Forex (currency pairs)' },
 ];
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -25,7 +26,8 @@ const write = (key: string, value: string) => { try { localStorage.setItem(key, 
 
 function initial() {
   const q = new URLSearchParams(location.search);
-  const market: MarketId = (q.get('m') ?? read('gof.market')) === 'crypto' ? 'crypto' : 'us';
+  const m = q.get('m') ?? read('gof.market');
+  const market: MarketId = MARKETS.some(x => x.id === m) ? (m as MarketId) : 'us';
   const win = q.get('w') ?? read(`gof.window.${market}`);
   const uni = q.get('u') ?? read(`gof.universe.${market}`);
   const t = q.get('theme') ?? read('gof.theme');
@@ -110,7 +112,7 @@ export function App() {
   const pinnedAsset = flow && pinned ? flow.assets.find(a => a.symbol === pinned) ?? null : null;
 
   const pick = useCallback((symbol: string) => {
-    if (flow && !flow.assets.some(a => a.symbol === symbol)) setUniverse(market === 'us' ? 'all' : 'top80');
+    if (flow && !flow.assets.some(a => a.symbol === symbol)) setUniverse(market === 'crypto' ? 'top80' : 'all');
     setPinned(symbol);
   }, [flow, market]);
 
@@ -211,10 +213,12 @@ export function App() {
           <p>
             <b>How to read it.</b> Every name starts at 0% at the beginning of the window. Names going up rise above the zero line and run through the green tunnel; names going down fall below it through the red one; names that barely moved end on the middle bar. {market === 'crypto'
               ? 'For crypto, the build-up label compares price with open interest (how many futures positions are open): long build-up = price up and new positions; short covering = price up as shorts close; short build-up = price down and new positions; long unwinding = price down as longs close.'
-              : 'For stocks, the build-up label compares the move with relative volume (today’s volume against what the stock normally trades by this time). Support and resistance are the strikes with the most option open interest: the put wall below, the call wall above.'}
+              : market === 'forex'
+                ? 'Spot currencies trade over the counter with no central volume, so for forex the build-up label compares each pair’s move with the volume of its CME currency futures against their usual pace for the time of day (crosses use both currencies’ futures). Sectors group pairs by their base currency, so a sector’s median shows how strong that currency is across its pairs. Support and resistance are volume shelves: the prices where the most futures volume traded.'
+                : 'For stocks, the build-up label compares the move with relative volume (today’s volume against what the stock normally trades by this time). Support and resistance are the strikes with the most option open interest: the put wall below, the call wall above.'}
           </p>
           <p className="muted">
-            Data: {market === 'crypto' ? 'Binance, Bybit or OKX public market data; Deribit options for BTC and ETH.' : 'Yahoo Finance 5-minute bars and Cboe delayed options, fetched by your local server. Prices can be a few minutes behind.'} For information only, not investment advice.
+            Data: {market === 'crypto' ? 'Binance, Bybit or Gate.io public market data; Deribit options for BTC and ETH.' : market === 'forex' ? 'Yahoo Finance spot rates and CME currency futures (futures about 10 minutes behind), and the CFTC’s weekly positioning report, fetched by your local server.' : 'Yahoo Finance 5-minute bars and Cboe delayed options, fetched by your local server. Prices can be a few minutes behind.'} For information only, not investment advice.
             {' '}Free and open source (MIT): <a href={BRAND.repoUrl} target="_blank" rel="noreferrer">{BRAND.repoUrl.replace('https://', '')}</a>.
             {' '}Board idea inspired by <a href="https://github.com/MrChartist/order-flow" target="_blank" rel="noreferrer">Order Flow</a> by Mr. Chartist (Indian F&amp;O).
           </p>
@@ -230,7 +234,7 @@ export function App() {
 function StatusBar({ market, state, now, timeZone }: { market: MarketId; state: MarketState; now: number; timeZone?: string }) {
   if (state.fallback) {
     const msg = state.via === 'demo' && state.fallback === 'no local server'
-      ? <>This is the <b>simulated demo market</b>. For live {market === 'us' ? 'S&P 500' : 'crypto'} data, start the board with <code>npm start</code> (see the README).</>
+      ? <>This is the <b>simulated demo market</b>. For live {market === 'us' ? 'S&P 500' : market === 'forex' ? 'forex' : 'crypto'} data, start the board with <code>npm start</code> (see the README).</>
       : state.fallback === 'demo requested'
         ? <>This is the <b>simulated demo market</b> (prices are made up). Remove <code>?demo</code> from the address for live data.</>
         : <>This is the <b>simulated demo market</b> because live data could not be loaded: {state.fallback.replace(/\.+$/, '')}.</>;
@@ -243,6 +247,18 @@ function StatusBar({ market, state, now, timeZone }: { market: MarketId; state: 
   const d = state.data;
   const ago = state.updatedAt ? Math.max(0, Math.round((now - (state.status?.lastRefresh ?? state.updatedAt)) / 60_000)) : null;
   const updated = ago == null ? '' : ago < 1 ? 'updated just now' : `updated ${ago} min ago`;
+  if (market === 'forex') {
+    const open = d.marketOpen;
+    const week = state.status?.positioningWeek;
+    return (
+      <div className={`statusbar ${open ? 'open' : 'closed'}`}>
+        <span className="dot" />
+        {open ? <b>Market open</b> : <b>Market closed</b>}
+        <span>{open ? 'FX day' : 'weekend, showing the last FX day'}: {d.sessionDate ? dayLabel(Date.parse(`${d.sessionDate}T16:00:00Z`), 'UTC') : ''} (from 17:00 New York), spot to {clock(d.asOf, timeZone)}</span>
+        <span className="muted">{d.assets.length} pairs · {updated} · futures volume about 10 min behind{week ? ` · CFTC positioning, week to ${shortDate(week)}` : ''}</span>
+      </div>
+    );
+  }
   if (market === 'us') {
     const open = d.marketOpen;
     return (
@@ -278,7 +294,7 @@ function Loading({ market, state }: { market: MarketId; state: MarketState }) {
       ) : (
         <>
           <div className="spinner" />
-          <p>{market === 'crypto' ? 'Reading the most-traded perpetual futures…' : 'Connecting to the local server…'}</p>
+          <p>{market === 'crypto' ? 'Reading the most-traded perpetual futures…' : market === 'forex' ? 'Reading spot FX and the CME currency futures…' : 'Connecting to the local server…'}</p>
         </>
       )}
     </div>

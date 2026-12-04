@@ -342,7 +342,7 @@ function Element({ p, maxMove, focus, onHover, onPick, side }: { p: Placed; maxM
 
   if (p.slot === 'tile') {
     return (
-      <div className={`tile ${cls}${a.isBenchmark ? ' benchmark' : ''}`} title={a.isBenchmark ? `${a.symbol}, the benchmark` : undefined} style={{ ...style, ['--k' as string]: (0.1 + intensity * 0.9).toFixed(3) }} {...handlers}>
+      <div className={`tile ${cls}${a.isBenchmark ? ' benchmark' : ''}${a.fx ? ' pair' : ''}`} title={a.isBenchmark ? `${a.symbol}, the benchmark` : undefined} style={{ ...style, ['--k' as string]: (0.1 + intensity * 0.9).toFixed(3) }} {...handlers}>
         <span className="top"><b>{a.symbol}</b><span className="pct">{tilePct(a.changePct)}</span></span>
         <span className="bu"><i className={a.buildUp.fresh ? 'fill' : 'ring'} />{SHORT_BUILDUP[a.buildUp.code]}</span>
       </div>
@@ -372,15 +372,15 @@ function Element({ p, maxMove, focus, onHover, onPick, side }: { p: Placed; maxM
       <span className="mid">
         <span className="big">
           <span className="pct">{signedPct(a.changePct)}</span>
-          <span className="px">{price(a.price)} <em>{signedPrice(a.price - a.base)}</em></span>
+          <span className="px">{price(a.price, a.decimals)} <em>{signedPrice(a.price - a.base, a.decimals)}</em></span>
           <span className="bu"><i className={a.buildUp.fresh ? 'fill' : 'ring'} />{a.buildUp.label}</span>
         </span>
-        <Candles candles={a.candles} width={122} height={50} max={30} support={a.support} resistance={a.resistance} zone={a.zone} className="mini" />
+        <Candles candles={a.candles} width={122} height={50} max={30} support={a.support} resistance={a.resistance} zone={a.zone} className="mini" decimals={a.decimals} />
       </span>
       <span className="foot">
-        <span><em>Support</em>{a.support ? shortPrice(a.support.price) : '—'}</span>
-        <span><em>Zone</em>{a.zone ? `${shortPrice(a.zone.low)}–${shortPrice(a.zone.high)}` : '—'}</span>
-        <span><em>Resistance</em>{a.resistance ? shortPrice(a.resistance.price) : '—'}</span>
+        <span><em>Support</em>{a.support ? shortPrice(a.support.price, a.decimals) : '—'}</span>
+        <span><em>Zone</em>{a.zone ? `${shortPrice(a.zone.low, a.decimals)}–${shortPrice(a.zone.high, a.decimals)}` : '—'}</span>
+        <span><em>Resistance</em>{a.resistance ? shortPrice(a.resistance.price, a.decimals) : '—'}</span>
       </span>
     </div>
   );
@@ -406,7 +406,7 @@ function Profile({ a, width, height }: { a: FlowAsset; width: number; height: nu
         </g>
       ))}
       <line className="spot" x1={0} x2={width} y1={spotY} y2={spotY} stroke={pal.ink} strokeOpacity={0.5} strokeDasharray="2 2" />
-      <g className="spotTag"><rect x={mid - 26} y={spotY - 7} width={52} height={14} rx={7} fill={pal.ink} /><text x={mid} y={spotY + 3.5} textAnchor="middle" fill={pal.bg} fontSize={9} fontFamily={MONO} fontWeight={600}>{price(a.price)}</text></g>
+      <g className="spotTag"><rect x={mid - 26} y={spotY - 7} width={52} height={14} rx={7} fill={pal.ink} /><text x={mid} y={spotY + 3.5} textAnchor="middle" fill={pal.bg} fontSize={9} fontFamily={MONO} fontWeight={600}>{price(a.price, a.decimals)}</text></g>
       {isOptions && <text className="ptag" x={1} y={rows.length * rh + 3} fill={pal.muted} fontSize={8.5} fontFamily={FONT}>PUTS</text>}
       {isOptions && <text className="ptag" x={width - 1} y={rows.length * rh + 3} textAnchor="end" fill={pal.muted} fontSize={8.5} fontFamily={FONT}>CALLS</text>}
     </svg>

@@ -1,7 +1,7 @@
 {
   "name": "global-order-flow",
   "version": "2.0.0",
-  "description": "Free, open-source order-flow board for the S&P 500 and crypto perpetuals: every name on one live screen, bulls above zero, bears below, with build-up, conviction checks, levels, a JSON API and an AI (MCP) connection.",
+  "description": "Free, open-source order-flow board for the S&P 500, crypto perpetuals and forex: every name on one live screen, bulls above zero, bears below, with build-up, conviction checks, levels, a JSON API and an AI (MCP) connection.",
   "keywords": [
     "order-flow",
     "sp500",
@@ -9,6 +9,8 @@
     "crypto",
     "perpetual-futures",
     "open-interest",
+    "forex",
+    "currency-futures",
     "trading-dashboard",
     "market-breadth",
     "options",

@@ -32,9 +32,11 @@ interface Props {
   detailed?: boolean;
   timeZone?: string;
   className?: string;
+  /** Decimals for price labels (currency pairs); omitted: the usual precision. */
+  decimals?: number | null;
 }
 
-export function Candles({ candles, width, height, max = 40, support, resistance, zone, detailed = false, timeZone, className }: Props) {
+export function Candles({ candles, width, height, max = 40, support, resistance, zone, detailed = false, timeZone, className, decimals }: Props) {
   const pal = usePalette();
   const bars = aggregate(candles, max);
   if (!bars.length) return <svg width={width} height={height} className={className} />;
@@ -65,7 +67,7 @@ export function Candles({ candles, width, height, max = 40, support, resistance,
     return (
       <g className={`lvl ${cls}`}>
         <line x1={0} x2={plotW} y1={y(lv.price)} y2={y(lv.price)} stroke={cls === 'sup' ? pal.bull : pal.bear} strokeDasharray="3 3" />
-        {detailed && <text x={plotW + 4} y={y(lv.price) + 3.5} fill={cls === 'sup' ? pal.bullInk : pal.bearInk} fontSize={10.5} fontFamily={MONO} fontWeight={600}>{label} {price(lv.price)}</text>}
+        {detailed && <text x={plotW + 4} y={y(lv.price) + 3.5} fill={cls === 'sup' ? pal.bullInk : pal.bearInk} fontSize={10.5} fontFamily={MONO} fontWeight={600}>{label} {price(lv.price, decimals)}</text>}
       </g>
     );
   };
@@ -92,8 +94,8 @@ export function Candles({ candles, width, height, max = 40, support, resistance,
       })}
       {detailed && (
         <g className="axis" fill={pal.muted} fontSize={10.5} fontFamily={MONO}>
-          {!levelNear(padT + 4) && <text x={plotW + 4} y={padT + 8}>{price(hi)}</text>}
-          {!levelNear(padT + plotH - 4) && <text x={plotW + 4} y={padT + plotH}>{price(lo)}</text>}
+          {!levelNear(padT + 4) && <text x={plotW + 4} y={padT + 8}>{price(hi, decimals)}</text>}
+          {!levelNear(padT + plotH - 4) && <text x={plotW + 4} y={padT + plotH}>{price(lo, decimals)}</text>}
           {ticks.map((b, i) => <text key={i} x={tx(b.t)} y={height - 4} textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'}>{clock(b.t, timeZone)}</text>)}
         </g>
       )}

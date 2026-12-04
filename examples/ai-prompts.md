@@ -21,12 +21,15 @@ The answers are only as good as the readings, and readings are not advice. Use t
 - List bearish names with fresh selling whose resistance is within 2%.
 - Which crypto perps show long build-up on the 4h window and short build-up on the 24h? (Read both windows.)
 - Which sector has the most names with heavy buying but the smallest median move? (Possible early strength.)
+- On the forex board, which currency is strongest and which is weakest today? Which pairs between those two have heavy futures volume behind the move?
+- Which forex pairs moved against the dollar index while hedge funds were positioned their way? (Read the dollar and hedge-funds checks.)
 
 ## Go deeper on one name
 
 - Give me the full reading on NVDA. Which checks fail, and what would need to change for them to pass?
 - Compare AAPL and MSFT on today's board: build-up, relative volume, put/call walls, distance to levels.
 - Where are SPY's put wall and call wall, and where is the price between them?
+- Give me the full reading on EURUSD. Is the move the euro's own (EUR agrees across its pairs) or just the dollar's?
 
 ## Build and review a strategy
 
