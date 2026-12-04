@@ -106,7 +106,7 @@ async function main() {
     console.log(`  Global Order Flow ${VERSION}${dev ? ' (dev)' : ''}`);
     console.log(`  Board  →  ${link}`);
     console.log(`  API    →  ${link}/api`);
-    console.log(`  Data   →  ${cfg.demo ? 'demo market (simulated)' : [cfg.us.enabled && 'US stocks (S&P 500)', cfg.crypto.enabled && 'crypto perpetuals'].filter(Boolean).join(' + ')}`);
+    console.log(`  Data   →  ${cfg.demo ? 'demo market (simulated)' : [cfg.us.enabled && 'US stocks (S&P 500)', cfg.crypto.enabled && 'crypto perpetuals', cfg.forex.enabled && 'forex', cfg.commodities.enabled && 'commodities'].filter(Boolean).join(' + ')}`);
     console.log('');
   });
 

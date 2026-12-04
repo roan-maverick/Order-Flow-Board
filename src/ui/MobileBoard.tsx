@@ -35,9 +35,9 @@ export function MobileBoard({ flow, onPick, timeZone }: Props) {
                 <b>{a.symbol}</b> <span className="nm">{a.name}</span>
                 <span className="pct">{signedPct(a.changePct)}</span>
                 <span className="bu">{a.buildUp.label} · {a.checksHeld}/{a.checksCounted} checks</span>
-                <span className="lv">S {a.support ? price(a.support.price) : '—'} · R {a.resistance ? price(a.resistance.price) : '—'}</span>
+                <span className="lv">S {a.support ? price(a.support.price, a.decimals) : '—'} · R {a.resistance ? price(a.resistance.price, a.decimals) : '—'}</span>
               </span>
-              <Candles candles={a.candles} width={110} height={64} max={28} support={a.support} resistance={a.resistance} zone={a.zone} className="mini" />
+              <Candles candles={a.candles} width={110} height={64} max={28} support={a.support} resistance={a.resistance} zone={a.zone} className="mini" decimals={a.decimals} />
             </button>
           ))}
           <div className="m-tiles">

@@ -3,9 +3,11 @@ import type { MarketData, MarketId } from '../data/types';
 /**
  * Which names are on the board. US lists are ranked by today's traded value
  * (price × volume), so "Top 50" is always the 50 busiest stocks of the session.
- * Crypto lists follow the venue's 24h volume ranking.
+ * Crypto lists follow the venue's 24h volume ranking. Forex lists are fixed
+ * groups: the majors, the G10 with their crosses, and a few emerging currencies.
+ * Commodities: the major contracts of each kind, or all of them.
  */
-export type UniverseId = 'top50' | 'top100' | 'sp500' | 'all' | 'top20' | 'top40' | 'top80';
+export type UniverseId = 'top50' | 'top100' | 'sp500' | 'all' | 'top20' | 'top40' | 'top80' | 'majors' | 'g10';
 
 export interface UniverseDef {
   id: UniverseId;
@@ -25,9 +27,18 @@ export const UNIVERSES: Record<MarketId, UniverseDef[]> = {
     { id: 'top40', label: 'Top 40', hint: 'the 40 most-traded perpetuals' },
     { id: 'top80', label: 'Top 80', hint: 'the 80 most-traded perpetuals' },
   ],
+  forex: [
+    { id: 'majors', label: 'Majors', hint: 'the seven major pairs against the US dollar, and the dollar index' },
+    { id: 'g10', label: 'Majors + crosses', hint: 'the majors and every cross between them' },
+    { id: 'all', label: 'All', hint: 'adds the Mexican peso, Brazilian real and South African rand' },
+  ],
+  commodities: [
+    { id: 'majors', label: 'Majors', hint: 'gold, silver, copper, WTI, Brent, natural gas, corn, wheat and soybeans, with the dollar index' },
+    { id: 'all', label: 'All', hint: 'adds platinum, palladium, fuels, soybean products, softs and livestock' },
+  ],
 };
 
-export const DEFAULT_UNIVERSE: Record<MarketId, UniverseId> = { us: 'sp500', crypto: 'top40' };
+export const DEFAULT_UNIVERSE: Record<MarketId, UniverseId> = { us: 'sp500', crypto: 'top40', forex: 'g10', commodities: 'all' };
 
 export const universeDef = (market: MarketId, id: string | null | undefined): UniverseDef =>
   UNIVERSES[market].find(u => u.id === id) ?? UNIVERSES[market].find(u => u.id === DEFAULT_UNIVERSE[market])!;
@@ -64,6 +75,8 @@ export function selectUniverse(data: MarketData, id: UniverseId): Set<string> {
     case 'top50': symbols = top(50); break;
     case 'top100': symbols = top(100); break;
     case 'sp500': symbols = data.assets.filter(a => a.group !== 'popular').map(a => a.symbol); break;
+    case 'majors': symbols = data.assets.filter(a => a.group === 'major' || a.group === 'index').map(a => a.symbol); break;
+    case 'g10': symbols = data.assets.filter(a => a.group !== 'emerging').map(a => a.symbol); break;
     default: symbols = data.assets.map(a => a.symbol);
   }
   const set = new Set(symbols);

@@ -1,8 +1,10 @@
-import type { AssetSeries, Candle, MarketData, OIPoint, StrikeRow } from './types';
+import type { AssetSeries, Candle, FxPositioning, MarketData, OIPoint, StrikeRow } from './types';
 import { CRYPTO_ASSETS } from './universe';
 import { US_ETFS, US_POPULAR } from './sectors';
+import { benchmarkBeta, FX_BENCHMARK, FX_PAIRS, positioningLegs, volumeLegs } from './forex';
 import sp500 from './sp500.json';
-import { BAR, floorTo, lastUsSession, MIN, nyTime, nyDate } from './time';
+import { CMD_BENCHMARK, COMMODITIES, COMMODITY_SECTORS, contractName, contractTickers, tradingSlots } from './commodities';
+import { BAR, floorTo, FX_SLOTS, lastCmeDay, lastFxDay, lastUsSession, MIN, nyTime, nyDate } from './time';
 
 /**
  * A simulated market for when no live source answers (offline, a blocked
@@ -234,5 +236,238 @@ export function demoUs(now = Date.now()): MarketData {
   return {
     market: 'us', source: 'Demo session', live: marketOpen, marketOpen, note: 'simulated prices', asOf,
     session: { open: session.open, close: session.close }, sessionDate: session.date, benchmark: 'SPY', assets,
+  };
+}
+
+/* ---------------------------------------------------------------- forex */
+
+/** US dollars per unit of each currency, roughly. */
+const FX_REF: Record<string, number> = { USD: 1, EUR: 1.085, GBP: 1.29, JPY: 1 / 155, CHF: 1 / 0.88, CAD: 1 / 1.4, AUD: 0.655, NZD: 0.585, MXN: 1 / 19.7, BRL: 1 / 5.65, ZAR: 1 / 17.4 };
+/** Each currency's 5-minute move against the dollar (standard deviation, fraction). */
+const FX_BAR_VOL: Record<string, number> = { EUR: 0.00024, GBP: 0.00028, JPY: 0.0003, CHF: 0.00026, CAD: 0.0002, AUD: 0.00032, NZD: 0.00034, MXN: 0.00045, BRL: 0.0006, ZAR: 0.0006 };
+/** How each currency leans with the market's risk mood: commodity and emerging currencies with it, the yen and franc against. */
+const FX_RISK: Record<string, number> = { EUR: 0.1, GBP: 0.3, JPY: -0.8, CHF: -0.6, CAD: 0.4, AUD: 1, NZD: 0.9, MXN: 1.2, BRL: 1.4, ZAR: 1.3 };
+/** CME futures traded in a day, in US dollars. */
+const FX_DAILY_USD: Record<string, number> = { EUR: 25e9, JPY: 20e9, GBP: 10e9, AUD: 8e9, CAD: 7e9, CHF: 3e9, NZD: 2e9, MXN: 3e9, BRL: 1e9, ZAR: 0.5e9 };
+
+/** Futures activity through the FX day: the CME's daily break, a quiet Asia, a busy London and a busier London–New York overlap. */
+function fxShape(slot: number): number {
+  const h = slot / 12; // hours since 17:00 New York
+  if (h < 1) return 0;
+  if (h < 9) return 0.45;
+  if (h < 15) return 1.25;
+  if (h < 19) return 2.1;
+  return 0.8;
+}
+
+/** The Tuesday of the latest CFTC report out by `date` (positions as of Tuesday, published on Friday). */
+function lastCftcTuesday(date: string): string {
+  const day = 86_400_000;
+  const end = Date.parse(`${date}T12:00:00Z`);
+  for (let t = end - 3 * day; ; t -= day) if (new Date(t).getUTCDay() === 2) return new Date(t).toISOString().slice(0, 10);
+}
+
+export function demoForex(now = Date.now()): MarketData {
+  const session = lastFxDay(now);
+  const asOf = Math.min(floorTo(now, MIN), session.close);
+  const done = Math.max(1, Math.min(FX_SLOTS, Math.floor((asOf - session.open) / BAR)));
+  // The day shown and the four FX days before it, oldest first.
+  const days: Array<{ date: string; open: number }> = [session];
+  while (days.length < 5) days.unshift(lastFxDay(days[0].open - MIN));
+
+  // Each currency's value in dollars, bar by bar: its own noise, a shared risk mood, and the day's mood.
+  const ccys = Object.keys(FX_BAR_VOL);
+  const value: Record<string, number[]> = {};
+  const usdVolume: Record<string, number[]> = {};
+  const level: Record<string, number> = {};
+  for (const c of ccys) {
+    value[c] = [];
+    usdVolume[c] = [];
+    level[c] = FX_REF[c] * (1 + gauss(rng(hash(`fxlevel:${c}:${days[0].date}`))) * 0.01);
+  }
+  const times: number[] = [];
+  days.forEach((day, di) => {
+    const bars = di === days.length - 1 ? done : FX_SLOTS;
+    const mood = Object.fromEntries(ccys.map(c => [c, gauss(rng(hash(`fxmood:${day.date}:${c}`)))]));
+    const heavy = Object.fromEntries(ccys.map(c => [c, rng(hash(`fxheavy:${day.date}:${c}`))() < 0.5 ? 1.35 : 0.8]));
+    const r = rng(hash(`fxday:${day.date}`));
+    for (let s = 0; s < bars; s++) {
+      times.push(day.open + s * BAR);
+      const risk = gauss(r) * 0.00012;
+      for (const c of ccys) {
+        const ret = gauss(r) * FX_BAR_VOL[c] + risk * FX_RISK[c] + mood[c] * FX_BAR_VOL[c] * 0.05;
+        level[c] *= 1 + ret;
+        value[c].push(level[c]);
+        const shape = fxShape(s);
+        usdVolume[c].push(shape ? (FX_DAILY_USD[c] / FX_SLOTS) * shape * heavy[c] * (0.6 + r() * 0.8) * (1 + (Math.abs(ret) / FX_BAR_VOL[c]) * 0.3) : 0);
+      }
+    }
+  });
+
+  const n = times.length;
+  const todayStart = n - done;
+  const prevStart = todayStart - FX_SLOTS;
+  const usd = (c: string, i: number) => (c === 'USD' ? 1 : value[c][i]);
+  // The ICE dollar index formula; the Swedish krona follows the euro here.
+  const dxy = (i: number) => 50.14348112 * usd('EUR', i) ** -0.576 * (1 / usd('JPY', i)) ** 0.136 * usd('GBP', i) ** -0.119
+    * (1 / usd('CAD', i)) ** 0.091 * ((10 * FX_REF.EUR) / usd('EUR', i)) ** 0.042 * (1 / usd('CHF', i)) ** 0.036;
+
+  const weekTo = lastCftcTuesday(session.date);
+  const pr = rng(hash(`fxcftc:${weekTo}`));
+  const funds = Object.fromEntries(['USD', ...ccys].map(c => [c, { netChangePct: Math.round((gauss(pr) * 1.6) * 100) / 100, netPct: Math.round(gauss(pr) * 12 * 100) / 100 }]));
+
+  const assets: AssetSeries[] = FX_PAIRS.map(pair => {
+    const px = (i: number) => (pair.group === 'index' ? dxy(i) : usd(pair.base, i) / usd(pair.quote, i));
+    const legs = volumeLegs(pair);
+    const vol = (i: number) => legs.reduce((s, c) => s + usdVolume[c][i], 0);
+    const tidy = (x: number) => +x.toFixed(pair.decimals + 1);
+    const wick = rng(hash(`fxwick:${pair.symbol}:${session.date}`));
+    const candles: Candle[] = [];
+    for (let i = prevStart; i < n; i++) {
+      const o = px(Math.max(0, i - 1));
+      const c = px(i);
+      const span = Math.abs(c - o) + c * 0.00008 * (0.3 + wick());
+      candles.push({ t: times[i], o: tidy(o), h: tidy(Math.max(o, c) + span * wick() * 0.6), l: tidy(Math.min(o, c) - span * wick() * 0.6), c: tidy(c), v: Math.round(vol(i)) });
+    }
+    const avgSlotVol = Array.from({ length: FX_SLOTS }, (_, s) => Math.round((vol(s) + vol(FX_SLOTS + s) + vol(2 * FX_SLOTS + s) + vol(3 * FX_SLOTS + s)) / 4));
+    const positioning: FxPositioning = { weekTo, legs: positioningLegs(pair).map(l => ({ ...l, ...funds[l.currency] })) };
+    return {
+      symbol: pair.symbol, name: pair.name, sector: pair.base, group: pair.group, candles, prevClose: tidy(px(todayStart - 1)), avgSlotVol,
+      decimals: pair.decimals, benchmarkBeta: benchmarkBeta(pair), volumeFrom: legs, volumeUntil: null, positioning,
+    };
+  });
+  const marketOpen = now >= session.open && now < session.close;
+  return {
+    market: 'forex', source: 'Demo market', live: marketOpen, marketOpen, note: 'simulated prices', asOf,
+    session: { open: session.open, close: session.close }, sessionDate: session.date, benchmark: FX_BENCHMARK, assets,
+  };
+}
+
+/* ---------------------------------------------------------------- commodities */
+
+/** Rough prices, as each contract is quoted (grains and softs in cents, cocoa in dollars a tonne). */
+const CMD_REF: Record<string, number> = {
+  GOLD: 3700, SILVER: 44.5, COPPER: 5.55, PLAT: 1300, PALL: 930, WTI: 84, BRENT: 90, NATGAS: 3.6, RBOB: 2.5, HEATOIL: 3.55,
+  CORN: 460, WHEAT: 590, SOYBEAN: 1260, SOYMEAL: 355, SOYOIL: 59.5, COFFEE: 270, SUGAR: 18.2, COCOA: 5300, COTTON: 88.5,
+  CATTLE: 224, FEEDER: 330, HOGS: 58,
+};
+/** A typical day's move (standard deviation, fraction). */
+const CMD_DAILY_VOL: Record<string, number> = {
+  GOLD: 0.012, SILVER: 0.02, COPPER: 0.015, PLAT: 0.018, PALL: 0.022, WTI: 0.022, BRENT: 0.02, NATGAS: 0.04, RBOB: 0.022, HEATOIL: 0.02,
+  CORN: 0.013, WHEAT: 0.017, SOYBEAN: 0.011, SOYMEAL: 0.015, SOYOIL: 0.018, COFFEE: 0.025, SUGAR: 0.018, COCOA: 0.035, COTTON: 0.013,
+  CATTLE: 0.009, FEEDER: 0.011, HOGS: 0.016,
+};
+/** Contracts traded on a typical day, both months together. */
+const CMD_DAILY_CONTRACTS: Record<string, number> = {
+  GOLD: 200_000, SILVER: 70_000, COPPER: 35_000, PLAT: 25_000, PALL: 8_000, WTI: 170_000, BRENT: 20_000, NATGAS: 210_000, RBOB: 27_000, HEATOIL: 38_000,
+  CORN: 150_000, WHEAT: 73_000, SOYBEAN: 110_000, SOYMEAL: 86_000, SOYOIL: 64_000, COFFEE: 13_000, SUGAR: 35_000, COCOA: 17_000, COTTON: 33_000,
+  CATTLE: 23_000, FEEDER: 10_000, HOGS: 23_000,
+};
+/** How hard each sector leans against the dollar. */
+const CMD_DOLLAR: Record<string, number> = { metals: 1.6, energy: 0.8, grains: 0.6, softs: 0.6, livestock: 0 };
+
+/** Futures activity through the CME day by New York clock time: a quiet Asia, a busier London, the busiest New York morning. */
+function cmdShape(slot: number): number {
+  const h = (18 + slot / 12) % 24;
+  if (h >= 8.5 && h < 13.5) return 2.2;
+  if (h >= 3 && h < 8.5) return 0.9;
+  if (h >= 13.5 && h < 17) return 0.7;
+  return 0.45;
+}
+
+/** The month the demo reads: the nearer one, unless it is already in delivery (then the next). */
+function demoContract(c: (typeof COMMODITIES)[number], at: number): string {
+  const [first, second] = contractTickers(c, at);
+  const code = first.slice(c.root.length, c.root.length + 1);
+  const year = 2000 + Number(first.slice(c.root.length + 1, c.root.length + 3));
+  const now = new Date(at);
+  const inDelivery = year * 12 + 'FGHJKMNQUVXZ'.indexOf(code) <= now.getUTCFullYear() * 12 + now.getUTCMonth();
+  return contractName(inDelivery ? second : first);
+}
+
+export function demoCommodities(now = Date.now()): MarketData {
+  const session = lastCmeDay(now);
+  const asOf = Math.min(floorTo(now, MIN), session.close);
+  const done = Math.max(1, Math.min(FX_SLOTS, Math.floor((asOf - session.open) / BAR)));
+  // The day shown and the four CME days before it, oldest first.
+  const days: Array<{ date: string; open: number; close: number }> = [session];
+  while (days.length < 5) days.unshift(lastCmeDay(days[0].open - 61 * MIN));
+
+  const trades = COMMODITIES.map(c => tradingSlots(c));
+  const shapeSum = trades.map(open => open.reduce((s, o, slot) => s + (o ? cmdShape(slot) : 0), 0));
+  const barVol = COMMODITIES.map((c, i) => CMD_DAILY_VOL[c.symbol] / Math.sqrt(trades[i].filter(Boolean).length));
+  const level = COMMODITIES.map(c => CMD_REF[c.symbol] * (1 + gauss(rng(hash(`cmdlevel:${c.symbol}:${days[0].date}`))) * 0.02));
+  let dxy = 99.2 * (1 + gauss(rng(hash(`cmddxy:${days[0].date}`))) * 0.01);
+  const bars: Candle[][][] = COMMODITIES.map(() => days.map(() => []));
+  const dxyBars: Candle[][] = days.map(() => []);
+
+  days.forEach((day, di) => {
+    const slots = di === days.length - 1 ? done : FX_SLOTS;
+    // Every random draw is made whether or not a market is open, so a day comes out the same at any time of day.
+    const r = rng(hash(`cmdday:${day.date}`));
+    const dollarMood = gauss(r);
+    const sectorMood = Object.fromEntries(COMMODITY_SECTORS.map(x => [x.id, gauss(r)]));
+    const own = COMMODITIES.map(() => gauss(r));
+    const heavy = COMMODITIES.map(() => (r() < 0.5 ? 1.4 : 0.8));
+    for (let s = 0; s < slots; s++) {
+      const t = day.open + s * BAR;
+      if (t >= day.close) break; // a 23-hour day when the clocks change
+      const dret = gauss(r) * 0.00016 + dollarMood * 0.00001;
+      const dOpen = dxy;
+      dxy *= 1 + dret;
+      const dWick = Math.abs(dret) * dxy * r();
+      dxyBars[di].push({ t, o: dOpen, h: Math.max(dOpen, dxy) + dWick, l: Math.min(dOpen, dxy) - dWick, c: dxy, v: 0 });
+      const shock = Object.fromEntries(COMMODITY_SECTORS.map(x => [x.id, gauss(r)]));
+      COMMODITIES.forEach((c, i) => {
+        const noise = gauss(r);
+        const vr = r();
+        const wick = r();
+        if (!trades[i][s]) return;
+        const v = barVol[i];
+        const ret = noise * v * 0.8 + shock[c.sector] * v * 0.45 + (own[i] * 0.06 + sectorMood[c.sector] * 0.05) * v - dret * CMD_DOLLAR[c.sector];
+        const o = level[i];
+        level[i] *= 1 + ret;
+        const cl = level[i];
+        const span = Math.abs(cl - o) + cl * v * 0.3;
+        const contracts = CMD_DAILY_CONTRACTS[c.symbol] * (cmdShape(s) / shapeSum[i]) * heavy[i] * (0.6 + vr * 0.8) * (1 + (Math.abs(ret) / v) * 0.3);
+        bars[i][di].push({ t, o, h: Math.max(o, cl) + span * wick * 0.5, l: Math.min(o, cl) - span * (1 - wick) * 0.5, c: cl, v: Math.round(contracts) });
+      });
+    }
+  });
+
+  const today = days.length - 1;
+  const weekTo = lastCftcTuesday(session.date);
+  const pr = rng(hash(`cmdcftc:${weekTo}`));
+  const assets: AssetSeries[] = [];
+  if (dxyBars[today].length) {
+    const tidy = (x: number) => +x.toFixed(4);
+    const prev = dxyBars[today - 1];
+    assets.push({
+      symbol: CMD_BENCHMARK, name: 'US dollar index', sector: 'dollar', group: 'index', decimals: 3, prevClose: tidy(prev[prev.length - 1].c),
+      candles: [...prev, ...dxyBars[today]].map(b => ({ t: b.t, o: tidy(b.o), h: tidy(b.h), l: tidy(b.l), c: tidy(b.c), v: 0 })),
+    });
+  }
+  COMMODITIES.forEach((c, i) => {
+    const managedMoney = { weekTo, netChangePct: Math.round(gauss(pr) * 1.5 * 100) / 100, netPct: Math.round(gauss(pr) * 20 * 100) / 100 };
+    const todayBars = bars[i][today];
+    if (!todayBars.length) return; // not open yet today
+    const prev = bars[i][today - 1];
+    const tidy = (x: number) => +x.toFixed(c.decimals + 1);
+    const avgSlotVol = Array.from({ length: FX_SLOTS }, (_, s) => {
+      let sum = 0;
+      for (let d = 0; d < today; d++) sum += bars[i][d].find(b => b.t === days[d].open + s * BAR)?.v ?? 0;
+      return Math.round(sum / today);
+    });
+    assets.push({
+      symbol: c.symbol, name: c.name, sector: c.sector, group: c.group,
+      candles: [...prev, ...todayBars].map(b => ({ t: b.t, o: tidy(b.o), h: tidy(b.h), l: tidy(b.l), c: tidy(b.c), v: b.v })),
+      prevClose: tidy(prev[prev.length - 1].c), avgSlotVol, decimals: c.decimals, benchmarkBeta: c.dollarBeta,
+      contract: demoContract(c, session.close), venue: c.venue, multiplier: c.multiplier, managedMoney: c.cftc ? managedMoney : null,
+    });
+  });
+  const marketOpen = now >= session.open && now < session.close;
+  return {
+    market: 'commodities', source: 'Demo market', live: marketOpen, marketOpen, note: 'simulated prices', asOf,
+    session: { open: session.open, close: session.close }, sessionDate: session.date, benchmark: CMD_BENCHMARK, assets,
   };
 }

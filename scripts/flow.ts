@@ -4,6 +4,8 @@ export {};
  *
  *   npm run flow                                  US board brief (S&P 500, day window)
  *   npm run flow -- crypto                        crypto board brief
+ *   npm run flow -- forex --symbol EURUSD         one currency pair in full
+ *   npm run flow -- commodities --symbol gold     one commodity in full
  *   npm run flow -- us --window 1h --universe top100
  *   npm run flow -- us --symbol NVDA              one name in full
  *   npm run flow -- us --side bullish --min-checks 4 --fresh     filtered setups
@@ -16,7 +18,7 @@ const flag = (name: string) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : 'true') : undefined;
 };
-const market = args.find(a => a === 'us' || a === 'crypto') ?? 'us';
+const market = args.find(a => a === 'us' || a === 'crypto' || a === 'forex' || a === 'commodities') ?? 'us';
 const base = (process.env.FLOW_URL ?? `http://127.0.0.1:${process.env.PORT ?? 5199}`).replace(/\/$/, '');
 
 const q = new URLSearchParams();

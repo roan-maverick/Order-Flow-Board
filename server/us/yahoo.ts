@@ -80,3 +80,22 @@ export async function fetchYahoo(symbol: string, range: '1d' | '5d', stats?: Req
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol(symbol))}?interval=5m&range=${range}&includePrePost=false`;
   return parseYahooChart(await getJson<YahooChart>(url, { stats, retries: 3 }));
 }
+
+/**
+ * 5-minute bars between two moments, for a Yahoo ticker as Yahoo writes it (EURUSD=X, 6EZ26.CME,
+ * DX-Y.NYB). Forex trades around the clock, so it asks for a time span rather than "today".
+ */
+export async function fetchYahooBars(ticker: string, from: number, to: number, stats?: RequestStats): Promise<YahooSeries> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=5m&period1=${Math.floor(from / 1000)}&period2=${Math.ceil(to / 1000)}`;
+  return parseYahooChart(await getJson<YahooChart>(url, { stats, retries: 2 }));
+}
+
+/**
+ * Daily bars of the last couple of weeks. For a futures contract, the close of each finished day is
+ * the exchange's settlement price (the official close a daily change is measured from); the last
+ * bar is the day still trading.
+ */
+export async function fetchYahooDaily(ticker: string, stats?: RequestStats): Promise<Candle[]> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=10d`;
+  return parseYahooChart(await getJson<YahooChart>(url, { stats, retries: 2 })).candles;
+}

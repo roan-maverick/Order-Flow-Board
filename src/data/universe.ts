@@ -1,4 +1,7 @@
 import { US_SECTORS } from './sectors';
+import { FX_SECTORS } from './forex';
+import { COMMODITY_SECTORS } from './commodities';
+import type { MarketId } from './types';
 /**
  * Who is on each board and which sector they belong to.
  *
@@ -7,6 +10,10 @@ import { US_SECTORS } from './sectors';
  * them; a perp that is not in it lands in "Other".
  *
  * US: the S&P 500 and its sectors live in sectors.ts and sp500.json.
+ *
+ * Forex: the pairs, their currencies and futures live in forex.ts.
+ *
+ * Commodities: the futures, their months and hours live in commodities.ts.
  */
 
 export interface SectorDef {
@@ -130,5 +137,5 @@ export const THOUSAND_X = new Set(['PEPE', 'SHIB', 'BONK', 'FLOKI', 'SATS', 'RAT
 /** Perps that are not a directional asset: stablecoins and wrapped duplicates. */
 export const CRYPTO_EXCLUDE = new Set(['USDC', 'FDUSD', 'TUSD', 'USDP', 'DAI', 'BTCDOM', 'DEFI', 'USDE', 'WBTC', 'WBETH', 'BUSD']);
 
-export const sectorLabel = (market: 'crypto' | 'us', id: string): string =>
-  (market === 'crypto' ? CRYPTO_SECTORS : US_SECTORS).find(s => s.id === id)?.label ?? 'Other';
+export const sectorLabel = (market: MarketId, id: string): string =>
+  (market === 'crypto' ? CRYPTO_SECTORS : market === 'forex' ? FX_SECTORS : market === 'commodities' ? COMMODITY_SECTORS : US_SECTORS).find(s => s.id === id)?.label ?? 'Other';

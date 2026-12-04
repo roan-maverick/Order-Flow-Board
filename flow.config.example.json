@@ -29,5 +29,15 @@
     "count": 80,
     "refreshSeconds": 60,
     "exchange": "auto"
+  },
+  "forex": {
+    "enabled": true,
+    "refreshMinutes": 2,
+    "positioning": true
+  },
+  "commodities": {
+    "enabled": true,
+    "refreshMinutes": 2,
+    "positioning": true
   }
 }

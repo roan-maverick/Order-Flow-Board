@@ -18,9 +18,9 @@ npm run typecheck
 | Folder | What's in it |
 |---|---|
 | `src/model/` | The logic: sides, build-up, the five checks, levels, zones, sectors, universes, the AI text brief |
-| `src/data/` | Crypto feeds (Binance, Bybit, Gate.io, Deribit), the demo market, coin and sector lists, the bundled S&P 500 list |
+| `src/data/` | Crypto feeds (Binance, Bybit, Gate.io, Deribit), the demo market, coin, currency, commodity and sector lists, the bundled S&P 500 list |
 | `src/ui/` | The board (chart, tunnels, tiles, cards), detail panel, phone layout, search, colours |
-| `server/` | The local server: S&P 500 engine (Yahoo bars, Cboe options), crypto engine, JSON API, MCP server |
+| `server/` | The local server: S&P 500 engine (Yahoo bars, Cboe options), crypto engine, forex engine (Yahoo spot and CME futures, CFTC positioning), commodities engine (Yahoo futures and settlements, CFTC managed money), JSON API, MCP server |
 | `scripts/` | Command-line tools (`npm run flow`, `npm run update:sp500`) |
 | `examples/` | The paper-trading bot and AI prompts |
 
@@ -34,7 +34,7 @@ npm run typecheck
 
 ## Adding a data source
 
-A crypto venue implements `CryptoFeed` in `src/data/crypto.ts` (`load` and `refresh`) and joins `FEEDS`. A US source replaces `fetchYahoo` / `fetchCboe` in `server/us/`. Each returns the shapes in `src/data/types.ts`, so the board and API need no changes.
+A crypto venue implements `CryptoFeed` in `src/data/crypto.ts` (`load` and `refresh`) and joins `FEEDS`. A US source replaces `fetchYahoo` / `fetchCboe` in `server/us/`. A forex source feeds `assembleForex` in `server/forex/` (spot bars per pair, futures bars per currency, positioning per currency); a new pair or currency goes in `src/data/forex.ts`. A commodities source feeds `assembleCommodities` in `server/commodities/` (5-minute and daily bars per contract month, managed money per commodity); a new commodity goes in `src/data/commodities.ts` with its root, month cycle, hours and CFTC code. Each returns the shapes in `src/data/types.ts`, so the board and API need no changes.
 
 ## Reporting a bug
 
