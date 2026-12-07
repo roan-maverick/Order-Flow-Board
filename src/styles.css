@@ -2,8 +2,8 @@
 :root {
   /* colours are set from src/ui/palette.ts (applyTheme) */
   --radius: 12px;
-  --font: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font: 'Geist', 'Noto Sans Thai', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'Geist Mono', 'Noto Sans Thai', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * { box-sizing: border-box; }
@@ -35,6 +35,14 @@ a { color: inherit; }
 .seg button:hover { color: var(--ink); }
 .seg button.on { background: var(--ink); color: var(--bg); }
 .seg.strong button { font-weight: 600; padding: 6px 15px; }
+.seg.lang button { padding: 6px 10px; font-weight: 600; }
+
+/* Thai letters stand taller than Latin ones. Hold the small labels to the English line
+   height (the padding keeps tone marks from being clipped) so cards and tiles keep their size,
+   and drop the letter-spacing that suits Latin capitals. */
+:lang(th) .bu { line-height: 13px; padding-block: 2px; margin-block: -2px; }
+:lang(th) .badge { line-height: 13px; letter-spacing: 0; }
+:lang(th) .card .foot em { letter-spacing: 0; }
 
 .btn { white-space: nowrap; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow); }
 .btn:hover:not(:disabled) { border-color: var(--ink-2); }

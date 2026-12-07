@@ -66,8 +66,9 @@ export function applyTheme(theme: Theme) {
   for (const [key, name] of VARS) root.style.setProperty(name, p[key]);
 }
 
-export const FONT = "Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
-export const MONO = "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+/** Geist has no Thai letters: Noto Sans Thai draws those (the browser only downloads it when Thai is on screen). */
+export const FONT = "Geist, 'Noto Sans Thai', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+export const MONO = "'Geist Mono', 'Noto Sans Thai', ui-monospace, SFMono-Regular, Menlo, monospace";
 
 export const sideColor = (p: Palette, side: 'bullish' | 'bearish' | 'rangebound') => (side === 'bullish' ? p.bullLine : side === 'bearish' ? p.bearLine : p.flat);
 export const sideInk = (p: Palette, side: 'bullish' | 'bearish' | 'rangebound') => (side === 'bullish' ? p.bullInk : side === 'bearish' ? p.bearInk : p.muted);

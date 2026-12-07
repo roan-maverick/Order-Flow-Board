@@ -41,27 +41,14 @@ export function clock(t: number, timeZone?: string): string {
   return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(new Date(t));
 }
 
-export function dayLabel(t: number, timeZone?: string): string {
-  return new Intl.DateTimeFormat('en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(new Date(t));
+export function dayLabel(t: number, timeZone?: string, locale = 'en-US'): string {
+  return new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(new Date(t));
 }
 
 export function zoneName(timeZone?: string): string {
   const part = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short', timeZone }).formatToParts(new Date()).find(p => p.type === 'timeZoneName');
   return part?.value ?? '';
 }
-
-/** Short build-up words for a tile. */
-export const SHORT_BUILDUP: Record<string, string> = {
-  LONG_BUILD: 'Long build-up',
-  SHORT_COVER: 'Short covering',
-  SHORT_BUILD: 'Short build-up',
-  LONG_UNWIND: 'Long unwinding',
-  ACCUMULATION: 'Heavy buying',
-  DRIFT_UP: 'Quiet rise',
-  DISTRIBUTION: 'Heavy selling',
-  DRIFT_DOWN: 'Quiet dip',
-  NEUTRAL: 'No new positions',
-};
 
 /** About four significant digits, for tight spaces (levels and zones on cards). */
 export function shortPrice(v: number | null | undefined): string {

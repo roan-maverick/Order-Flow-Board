@@ -1,4 +1,5 @@
 import type { MarketId } from '../src/data/types';
+import { wordsFor } from '../src/i18n';
 import { BUILDUPS, WINDOWS, type BuildUpCode, type Side, type WindowId } from '../src/model/flow';
 import { assetJson, assetText, boardJson, boardText, type Filters } from '../src/model/report';
 import { UNIVERSES, universeDef, type UniverseId } from '../src/model/universe';
@@ -48,7 +49,7 @@ export function handleApi(path: string, query: URLSearchParams, store: Store, if
           '/api/health': 'what is loaded and when it last refreshed',
           '/api/flow/{us|crypto}': 'the board: sectors, every name with its side, build-up, checks and levels',
           '/api/flow/{market}?side=bullish&minChecks=4&limit=10': 'filtered setups (also: buildUp, sector, fresh=true)',
-          '/api/flow/{market}?format=text': 'a plain-text brief to paste into an AI chat',
+          '/api/flow/{market}?format=text': 'a plain-text brief to paste into an AI chat (add &lang=th for Thai)',
           '/api/flow/{market}/{SYMBOL}': 'one name in full, with 5-minute candles',
           '/api/market/{market}': 'the raw market file the board is drawn from',
         },
@@ -128,7 +129,11 @@ export function handleApi(path: string, query: URLSearchParams, store: Store, if
       if (!Number.isInteger(n) || n < 1) return error(400, 'limit must be a whole number above 0');
       filters.limit = n;
     }
-    if (text) return { status: 200, body: boardText(flow, meta, filters.limit ?? 10), text: true };
+    if (text) {
+      const lang = query.get('lang') === 'th' ? 'th' : 'en';
+      const universeName = wordsFor(lang).universe(universeDef(market, universe)).label;
+      return { status: 200, body: boardText(flow, { ...meta, universe: universeName }, filters.limit ?? 10, lang), text: true };
+    }
     return { status: 200, body: boardJson(flow, meta, filters) };
   }
 

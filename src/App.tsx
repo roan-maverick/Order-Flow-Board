@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toPng } from 'html-to-image';
 import { BRAND } from './config';
 import type { MarketId } from './data/types';
+import { isLang, LANGS, type Lang } from './i18n';
 import { useMarket, type MarketState } from './hooks/useMarket';
 import { buildFlow, WINDOWS, type Flow, type WindowId } from './model/flow';
 import { boardText } from './model/report';
@@ -14,11 +15,9 @@ import { H, W } from './ui/geometry';
 import { clock, dayLabel, zoneName } from './ui/format';
 import { applyTheme, PALETTES, type Theme } from './ui/palette';
 import { PaletteContext, usePalette } from './ui/usePalette';
+import { LangContext, useText } from './ui/useText';
 
-const MARKETS: Array<{ id: MarketId; label: string; long: string }> = [
-  { id: 'us', label: 'US Stocks', long: 'US stocks' },
-  { id: 'crypto', label: 'Crypto', long: 'Crypto perpetual futures' },
-];
+const MARKETS: MarketId[] = ['us', 'crypto'];
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
@@ -30,7 +29,9 @@ function initial() {
   const uni = q.get('u') ?? read(`gof.universe.${market}`);
   const t = q.get('theme') ?? read('gof.theme');
   const theme: Theme = t === 'dark' || t === 'light' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  return { market, win, uni, theme };
+  const l = q.get('lang') ?? read('gof.lang');
+  const lang: Lang = isLang(l) ? l : navigator.languages?.some(x => x.toLowerCase().startsWith('th')) ? 'th' : 'en';
+  return { market, win, uni, theme, lang };
 }
 
 const pickWindow = (m: MarketId, w: string | null): WindowId => (WINDOWS[m].some(x => x.id === w) ? (w as WindowId) : WINDOWS[m][0].id);
@@ -57,6 +58,28 @@ function useNow(ms = 30_000) {
 
 export function App() {
   const init = useMemo(initial, []);
+  const [lang, setLang] = useState<Lang>(init.lang);
+
+  useLayoutEffect(() => {
+    document.documentElement.lang = lang;
+    write('gof.lang', lang);
+    // Keep a shared ?lang= link in step with the switch, so a reload keeps the choice.
+    const q = new URLSearchParams(location.search);
+    if (q.has('lang') && q.get('lang') !== lang) {
+      q.set('lang', lang);
+      history.replaceState(null, '', `${location.pathname}?${q.toString()}`);
+    }
+  }, [lang]);
+
+  return (
+    <LangContext.Provider value={lang}>
+      <Main init={init} lang={lang} setLang={setLang} />
+    </LangContext.Provider>
+  );
+}
+
+function Main({ init, lang, setLang }: { init: ReturnType<typeof initial>; lang: Lang; setLang: (l: Lang) => void }) {
+  const tx = useText();
   const [market, setMarket] = useState<MarketId>(init.market);
   const [windowId, setWindowId] = useState<WindowId>(() => pickWindow(init.market, init.win));
   const [universe, setUniverse] = useState<UniverseId>(() => universeDef(init.market, init.uni).id);
@@ -85,6 +108,10 @@ export function App() {
     write(`gof.window.${market}`, windowId);
     write(`gof.universe.${market}`, universe);
   }, [market, windowId, universe]);
+
+  useEffect(() => {
+    document.title = tx.t('page.title');
+  }, [tx]);
 
   useEffect(() => {
     if (!toast) return;
@@ -144,25 +171,25 @@ export function App() {
       link.click();
     } catch (e) {
       console.error(e);
-      setToast('Could not make the image in this browser. A screenshot works just as well.');
+      setToast(tx.t('toast.imageFailed'));
     } finally {
       setBusy(null);
     }
-  }, [market, theme]);
+  }, [market, theme, tx]);
 
   const copyForAi = useCallback(async () => {
     if (!flow) return;
-    const text = boardText(flow, { universe: universeDef(market, universe).label, marketOpen: state.data?.marketOpen, sessionDate: state.data?.sessionDate });
+    const text = boardText(flow, { universe: tx.universe(universeDef(market, universe)).label, marketOpen: state.data?.marketOpen, sessionDate: state.data?.sessionDate }, 10, lang);
     try {
       await navigator.clipboard.writeText(text);
-      setToast('Copied. Paste it into ChatGPT, Claude or any AI chat and ask your question.');
+      setToast(tx.t('toast.copied'));
     } catch {
-      setToast('Your browser blocked the clipboard. Open /api/flow/' + market + '?format=text instead.');
+      setToast(tx.t('toast.clipboardBlocked', { url: `/api/flow/${market}?format=text${lang === 'en' ? '' : `&lang=${lang}`}` }));
     }
-  }, [flow, market, universe, state.data]);
+  }, [flow, market, universe, state.data, lang, tx]);
 
-  const marketLong = MARKETS.find(m => m.id === market)!.long;
-  const sessionLabel = state.data?.sessionDate ? dayLabel(Date.parse(`${state.data.sessionDate}T16:00:00Z`), 'UTC') : flow ? dayLabel(flow.asOf, timeZone) : '';
+  const sessionLabel = state.data?.sessionDate ? dayLabel(Date.parse(`${state.data.sessionDate}T16:00:00Z`), 'UTC', tx.locale) : flow ? dayLabel(flow.asOf, timeZone, tx.locale) : '';
+  const repoLink = <a href={BRAND.repoUrl} target="_blank" rel="noreferrer">{BRAND.repoUrl.replace('https://', '')}</a>;
 
   return (
     <PaletteContext.Provider value={PALETTES[theme]}>
@@ -170,18 +197,19 @@ export function App() {
         <header className="topbar">
           <a className="brand" href={BRAND.repoUrl} target="_blank" rel="noreferrer">
             <Logo />
-            <span><b>{BRAND.name}</b><em>by {BRAND.author}</em></span>
+            <span><b>{BRAND.name}</b><em>{tx.t('brand.by', { author: BRAND.author })}</em></span>
           </a>
           <div className="controls">
-            <Segmented value={market} options={MARKETS.map(m => ({ value: m.id, label: m.label }))} onChange={switchMarket} strong />
-            <Segmented value={windowId} options={WINDOWS[market].map(w => ({ value: w.id, label: w.label, title: w.scope }))} onChange={v => setWindowId(v)} />
-            <Segmented value={universe} options={UNIVERSES[market].map(u => ({ value: u.id, label: u.label, title: u.hint }))} onChange={v => setUniverse(v)} />
+            <Segmented value={market} options={MARKETS.map(m => ({ value: m, label: tx.market(m) }))} onChange={switchMarket} strong />
+            <Segmented value={windowId} options={WINDOWS[market].map(w => ({ value: w.id, label: tx.windowLabel(w), title: tx.windowScope(w) }))} onChange={v => setWindowId(v)} />
+            <Segmented value={universe} options={UNIVERSES[market].map(u => ({ value: u.id, label: tx.universe(u).label, title: tx.universe(u).hint }))} onChange={v => setUniverse(v)} />
           </div>
           <div className="actions">
             {flow && <Search assets={state.data?.assets ?? []} onPick={pick} />}
-            {wide && <button className="btn" onClick={copyForAi} disabled={!flow} title="Copy the board as text for an AI chat">Copy for AI</button>}
-            {wide && <button className="btn" onClick={saveImage} disabled={!flow || busy === 'image'}>{busy === 'image' ? 'Saving…' : 'Save image'}</button>}
-            <button className="btn icon" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label="Toggle theme" title="Toggle theme">{theme === 'light' ? '☾' : '☀'}</button>
+            {wide && <button className="btn" onClick={copyForAi} disabled={!flow} title={tx.t('action.copyAiTitle')}>{tx.t('action.copyAi')}</button>}
+            {wide && <button className="btn" onClick={saveImage} disabled={!flow || busy === 'image'}>{busy === 'image' ? tx.t('action.saving') : tx.t('action.saveImage')}</button>}
+            <Segmented className="lang" label={tx.t('action.language')} value={lang} options={LANGS.map(l => ({ value: l.id, label: l.label, title: l.name, lang: l.id }))} onChange={setLang} />
+            <button className="btn icon" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label={tx.t('action.theme')} title={tx.t('action.theme')}>{theme === 'light' ? '☾' : '☀'}</button>
           </div>
         </header>
 
@@ -195,8 +223,8 @@ export function App() {
                 <div className="frame" ref={frameRef}>
                   <div className="frame-head">
                     <span className="fb"><Logo /><b>{BRAND.name}</b></span>
-                    <span className="t"><b>{marketLong}</b> · {universeDef(market, universe).label} · {sessionLabel}{timeZone ? ` · times in ${zoneName(timeZone)}` : ''}</span>
-                    <span className="hint">Hover any line, tile or sector · click for the full reading · press / to search</span>
+                    <span className="t"><b>{tx.marketLong(market)}</b> · {tx.universe(universeDef(market, universe)).label} · {sessionLabel}{timeZone ? ` · ${tx.t('frame.timesIn', { zone: zoneName(timeZone) })}` : ''}</span>
+                    <span className="hint">{tx.t('frame.hint')}</span>
                     <span className="u">{BRAND.repoUrl.replace('https://', '')}</span>
                   </div>
                   <Board flow={flow} hot={hover ?? pinned} hotSector={hoverSector} onHover={setHover} onHoverSector={setHoverSector} onPick={setPinned} timeZone={timeZone} />
@@ -209,14 +237,12 @@ export function App() {
 
         <footer className="foot">
           <p>
-            <b>How to read it.</b> Every name starts at 0% at the beginning of the window. Names going up rise above the zero line and run through the green tunnel; names going down fall below it through the red one; names that barely moved end on the middle bar. {market === 'crypto'
-              ? 'For crypto, the build-up label compares price with open interest (how many futures positions are open): long build-up = price up and new positions; short covering = price up as shorts close; short build-up = price down and new positions; long unwinding = price down as longs close.'
-              : 'For stocks, the build-up label compares the move with relative volume (today’s volume against what the stock normally trades by this time). Support and resistance are the strikes with the most option open interest: the put wall below, the call wall above.'}
+            <b>{tx.t('foot.howTitle')}</b> {tx.t('foot.how')} {tx.t(market === 'crypto' ? 'foot.howCrypto' : 'foot.howUs')}
           </p>
           <p className="muted">
-            Data: {market === 'crypto' ? 'Binance, Bybit or OKX public market data; Deribit options for BTC and ETH.' : 'Yahoo Finance 5-minute bars and Cboe delayed options, fetched by your local server. Prices can be a few minutes behind.'} For information only, not investment advice.
-            {' '}Free and open source (MIT): <a href={BRAND.repoUrl} target="_blank" rel="noreferrer">{BRAND.repoUrl.replace('https://', '')}</a>.
-            {' '}Board idea inspired by <a href="https://github.com/MrChartist/order-flow" target="_blank" rel="noreferrer">Order Flow</a> by Mr. Chartist (Indian F&amp;O).
+            {tx.t(market === 'crypto' ? 'foot.dataCrypto' : 'foot.dataUs')} {tx.t('foot.notAdvice')}
+            {' '}{tx.rich('foot.openSource', { link: repoLink })}
+            {' '}{tx.rich('foot.inspired', { link: <a href="https://github.com/MrChartist/order-flow" target="_blank" rel="noreferrer">Order Flow</a> })}
           </p>
         </footer>
 
@@ -228,68 +254,75 @@ export function App() {
 }
 
 function StatusBar({ market, state, now, timeZone }: { market: MarketId; state: MarketState; now: number; timeZone?: string }) {
+  const tx = useText();
   if (state.fallback) {
     const msg = state.via === 'demo' && state.fallback === 'no local server'
-      ? <>This is the <b>simulated demo market</b>. For live {market === 'us' ? 'S&P 500' : 'crypto'} data, start the board with <code>npm start</code> (see the README).</>
+      ? tx.rich('status.demoNoServer', { what: tx.t(market === 'us' ? 'status.whatUs' : 'status.whatCrypto') })
       : state.fallback === 'demo requested'
-        ? <>This is the <b>simulated demo market</b> (prices are made up). Remove <code>?demo</code> from the address for live data.</>
-        : <>This is the <b>simulated demo market</b> because live data could not be loaded: {state.fallback.replace(/\.+$/, '')}.</>;
+        ? tx.rich('status.demoRequested')
+        : tx.rich('status.demoFailed', { reason: tx.phrase(state.fallback.replace(/\.+$/, '')) });
     return <div className="statusbar demo"><span>{msg}</span></div>;
   }
   if (!state.data) return null;
   if (state.status?.mode === 'demo') {
-    return <div className="statusbar demo"><span>This is the <b>simulated demo market</b> (made-up prices). For live data, stop it and run <code>npm start</code>.</span></div>;
+    return <div className="statusbar demo"><span>{tx.rich('status.demoServer')}</span></div>;
   }
   const d = state.data;
   const ago = state.updatedAt ? Math.max(0, Math.round((now - (state.status?.lastRefresh ?? state.updatedAt)) / 60_000)) : null;
-  const updated = ago == null ? '' : ago < 1 ? 'updated just now' : `updated ${ago} min ago`;
+  const updated = ago == null ? '' : ago < 1 ? tx.t('status.updatedNow') : tx.t('status.updatedAgo', { n: ago });
   if (market === 'us') {
     const open = d.marketOpen;
     return (
       <div className={`statusbar ${open ? 'open' : 'closed'}`}>
         <span className="dot" />
-        {open ? <b>Market open</b> : <b>Market closed</b>}
-        <span>{open ? 'live session' : 'showing the last session'}: {d.sessionDate ? dayLabel(Date.parse(`${d.sessionDate}T16:00:00Z`), 'UTC') : ''}, bars to {clock(d.asOf, timeZone)} {zoneName(timeZone)}</span>
-        <span className="muted">{d.assets.length} names · {updated}{state.status?.optionsLoaded ? ` · option walls for ${state.status.optionsLoaded}` : ''}</span>
+        <b>{tx.t(open ? 'status.marketOpen' : 'status.marketClosed')}</b>
+        <span>{tx.t('status.session', {
+          state: tx.t(open ? 'status.liveSession' : 'status.lastSession'),
+          date: d.sessionDate ? dayLabel(Date.parse(`${d.sessionDate}T16:00:00Z`), 'UTC', tx.locale) : '',
+          time: clock(d.asOf, timeZone),
+          zone: zoneName(timeZone),
+        })}</span>
+        <span className="muted">{tx.t('status.names', { n: d.assets.length })} · {updated}{state.status?.optionsLoaded ? ` · ${tx.t('status.walls', { n: state.status.optionsLoaded })}` : ''}</span>
       </div>
     );
   }
   return (
     <div className="statusbar open">
       <span className="dot" />
-      <b>Live</b>
-      <span>{d.source} · {d.assets.length} perpetuals · trading 24/7</span>
+      <b>{tx.t('status.live')}</b>
+      <span>{tx.phrase(d.source)} · {tx.t('status.perps', { n: d.assets.length })}</span>
       <span className="muted">{updated}</span>
     </div>
   );
 }
 
 function Loading({ market, state }: { market: MarketId; state: MarketState }) {
+  const tx = useText();
   const s = state.status;
   const share = s?.total ? Math.min(1, (s.loaded ?? 0) / s.total) : 0;
   return (
     <div className="loading">
       {s?.phase === 'loading' && s.total ? (
         <>
-          <p className="big">Loading the S&amp;P 500</p>
+          <p className="big">{tx.t('loading.sp500')}</p>
           <div className="progress"><i style={{ width: `${(share * 100).toFixed(1)}%` }} /></div>
-          <p>{s.loaded} of {s.total} names. The first start takes a minute or two; after that the board opens instantly.</p>
+          <p>{tx.t('loading.progress', { loaded: s.loaded, total: s.total })}</p>
         </>
       ) : (
         <>
           <div className="spinner" />
-          <p>{market === 'crypto' ? 'Reading the most-traded perpetual futures…' : 'Connecting to the local server…'}</p>
+          <p>{tx.t(market === 'crypto' ? 'loading.crypto' : 'loading.server')}</p>
         </>
       )}
     </div>
   );
 }
 
-function Segmented<T extends string>({ value, options, onChange, strong }: { value: T; options: Array<{ value: T; label: string; title?: string }>; onChange: (v: T) => void; strong?: boolean }) {
+function Segmented<T extends string>({ value, options, onChange, strong, className, label }: { value: T; options: Array<{ value: T; label: string; title?: string; lang?: string }>; onChange: (v: T) => void; strong?: boolean; className?: string; label?: string }) {
   return (
-    <div className={`seg${strong ? ' strong' : ''}`} role="tablist">
+    <div className={`seg${strong ? ' strong' : ''}${className ? ` ${className}` : ''}`} role="tablist" aria-label={label}>
       {options.map(o => (
-        <button key={o.value} role="tab" title={o.title} aria-selected={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>
+        <button key={o.value} role="tab" title={o.title} lang={o.lang} aria-selected={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>
       ))}
     </div>
   );
