@@ -76,11 +76,37 @@ export const BUILDUPS: Record<BuildUpCode, BuildUp> = {
 };
 
 export type CheckId = 'fresh' | 'confirm' | 'flow' | 'market' | 'sector';
+
+export type CheckLabelKey = 'freshOi' | 'freshVolume' | 'confirm' | 'buyersLead' | 'sellersLead' | 'optionsLean' | 'market' | 'sector';
+export type CheckNoteKey =
+  | 'noOiHistory' | 'oiWithPrice' | 'noVolumeHistory' | 'rvol'
+  | 'notEnoughBars' | 'moveOver'
+  | 'noTaker' | 'takerShare' | 'noOptions' | 'callPut'
+  | 'isBenchmark' | 'benchmarkMissing' | 'benchmarkMove'
+  | 'sectorTooSmall' | 'sectorMedian';
+
+/** The values a check's label and note are written from (numbers already formatted). */
+export interface CheckVars {
+  pct?: string;
+  price?: string;
+  rvol?: string;
+  share?: string;
+  cp?: string;
+  median?: string;
+  benchmark?: string;
+  /** A window id, for "the last hour" and "over the last hour". */
+  window?: WindowId;
+  /** A sector id. */
+  sector?: string;
+}
+
 export interface Check {
   id: CheckId;
   label: string;
   pass: boolean | null; // null: cannot be measured (not counted)
   note: string;
+  /** The label and note as keys and values, so the board can show them in another language (src/i18n.ts). */
+  say: { label: CheckLabelKey; note: CheckNoteKey; vars: CheckVars };
 }
 
 export interface Level {
@@ -458,12 +484,18 @@ export function buildFlow(data: MarketData, windowId: WindowId, opts: { symbols?
         id: 'fresh', label: 'New positions opened with the move',
         pass: r.oiChangePct == null ? null : r.buildUp.fresh && r.buildUp.dir === dir,
         note: r.oiChangePct == null ? 'no open interest history from the venue' : `open interest ${fmtPct(r.oiChangePct)} with price ${fmtPct(r.changePct)}`,
+        say: r.oiChangePct == null
+          ? { label: 'freshOi', note: 'noOiHistory', vars: {} }
+          : { label: 'freshOi', note: 'oiWithPrice', vars: { pct: fmtPct(r.oiChangePct), price: fmtPct(r.changePct) } },
       });
     } else {
       checks.push({
         id: 'fresh', label: 'Heavy volume behind the move',
         pass: r.rvol == null ? null : r.rvol >= 1,
         note: r.rvol == null ? 'no volume history to compare with' : `volume at ${r.rvol.toFixed(2)}× its usual pace for this time of day`,
+        say: r.rvol == null
+          ? { label: 'freshVolume', note: 'noVolumeHistory', vars: {} }
+          : { label: 'freshVolume', note: 'rvol', vars: { rvol: r.rvol.toFixed(2) } },
       });
     }
     // 2. The shorter window agrees
@@ -471,19 +503,29 @@ export function buildFlow(data: MarketData, windowId: WindowId, opts: { symbols?
       id: 'confirm', label: `The last ${confirmWin.label === '1h' ? 'hour' : confirmWin.label === '15m' ? '15 minutes' : confirmWin.label} agrees`,
       pass: r.confirmPct == null ? null : sign(r.confirmPct, 1e-6) !== 0 && (r.confirmPct > 0) === (dir === 'bullish'),
       note: r.confirmPct == null ? 'not enough bars yet' : `${fmtPct(r.confirmPct)} ${confirmWin.scope}`,
+      say: r.confirmPct == null
+        ? { label: 'confirm', note: 'notEnoughBars', vars: { window: confirmWin.id } }
+        : { label: 'confirm', note: 'moveOver', vars: { window: confirmWin.id, pct: fmtPct(r.confirmPct) } },
     });
     // 3. Aggressor / options flow
     if (data.market === 'crypto') {
+      const label = dir === 'bullish' ? 'buyersLead' : 'sellersLead';
       checks.push({
         id: 'flow', label: dir === 'bullish' ? 'Aggressive buyers lead' : 'Aggressive sellers lead',
         pass: r.takerBuyShare == null ? null : dir === 'bullish' ? r.takerBuyShare > 0.5 : r.takerBuyShare < 0.5,
         note: r.takerBuyShare == null ? 'this venue does not report taker volume' : `${(r.takerBuyShare * 100).toFixed(1)}% of volume was market buys`,
+        say: r.takerBuyShare == null
+          ? { label, note: 'noTaker', vars: {} }
+          : { label, note: 'takerShare', vars: { share: (r.takerBuyShare * 100).toFixed(1) } },
       });
     } else {
       checks.push({
         id: 'flow', label: 'Options traders lean the same way',
         pass: cp == null || cpMedian == null ? null : dir === 'bullish' ? cp > cpMedian : cp < cpMedian,
         note: cp == null ? 'no options volume for this name' : `call/put volume ${cp.toFixed(2)} against a board median of ${cpMedian?.toFixed(2) ?? '—'}`,
+        say: cp == null
+          ? { label: 'optionsLean', note: 'noOptions', vars: {} }
+          : { label: 'optionsLean', note: 'callPut', vars: { cp: cp.toFixed(2), median: cpMedian?.toFixed(2) ?? '—' } },
       });
     }
     // 4. The benchmark agrees
@@ -491,12 +533,20 @@ export function buildFlow(data: MarketData, windowId: WindowId, opts: { symbols?
       id: 'market', label: `${data.benchmark} moves the same way`,
       pass: isBenchmark || !bench ? null : sign(bench.changePct, 1e-6) !== 0 && (bench.changePct > 0) === (dir === 'bullish'),
       note: isBenchmark ? `this is the benchmark` : !bench ? `${data.benchmark} is not on the board` : `${data.benchmark} ${fmtPct(bench.changePct)} ${win.scope}`,
+      say: {
+        label: 'market',
+        note: isBenchmark ? 'isBenchmark' : !bench ? 'benchmarkMissing' : 'benchmarkMove',
+        vars: { benchmark: data.benchmark, window: win.id, pct: bench ? fmtPct(bench.changePct) : undefined },
+      },
     });
     // 5. The sector agrees
     checks.push({
       id: 'sector', label: 'The sector agrees',
       pass: !sectorUsable ? null : sector!.lean === dir,
       note: !sectorUsable ? 'too few names in the sector to say' : `${sector!.label} median ${fmtPct(sector!.changePct)}`,
+      say: !sectorUsable
+        ? { label: 'sector', note: 'sectorTooSmall', vars: {} }
+        : { label: 'sector', note: 'sectorMedian', vars: { sector: sector!.id, pct: fmtPct(sector!.changePct) } },
     });
 
     const counted = checks.filter(c => c.pass != null);

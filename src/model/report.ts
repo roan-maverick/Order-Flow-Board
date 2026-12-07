@@ -1,3 +1,4 @@
+import { BRIEF, wordsFor, type Lang } from '../i18n';
 import type { BuildUpCode, Flow, FlowAsset, Side } from './flow';
 
 /**
@@ -95,34 +96,35 @@ export function boardJson(flow: Flow, meta: BoardMeta, filters: Filters = {}) {
 const pct = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? 'n/a' : `${v > 0 ? '+' : ''}${v.toFixed(d)}%`);
 const px = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? 'n/a' : `${+v.toPrecision(6)}`);
 
-function line(a: FlowAsset): string {
+function line(a: FlowAsset, lang: Lang): string {
+  const w = wordsFor(lang);
   const lv = `S ${a.support ? px(a.support.price) : 'n/a'} / R ${a.resistance ? px(a.resistance.price) : 'n/a'}`;
   const extra = a.oiChangePct != null ? `OI ${pct(a.oiChangePct)}` : a.rvol != null ? `RVOL ${a.rvol.toFixed(2)}x` : '';
-  return `${a.symbol.padEnd(6)} ${pct(a.changePct).padStart(8)}  ${a.buildUp.label}; ${a.checksHeld}/${a.checksCounted} checks; ${extra}; ${lv} (${a.sectorLabel})`;
+  return `${a.symbol.padEnd(6)} ${pct(a.changePct).padStart(8)}  ${w.buildUp(a.buildUp)}; ${BRIEF[lang].checks(a.checksHeld, a.checksCounted)}; ${extra}; ${lv} (${w.sector(a.sector, a.sectorLabel)})`;
 }
 
-/** A plain-text brief of the board, for pasting into an AI chat. */
-export function boardText(flow: Flow, meta: BoardMeta, top = 10): string {
+/** A plain-text brief of the board, for pasting into an AI chat. `meta.universe` is the universe's name in `lang`. */
+export function boardText(flow: Flow, meta: BoardMeta, top = 10, lang: Lang = 'en'): string {
+  const w = wordsFor(lang);
+  const b = BRIEF[lang];
   const out: string[] = [];
   const when = new Date(flow.asOf).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
-  out.push(`GLOBAL ORDER FLOW: ${flow.market === 'us' ? 'US STOCKS' : 'CRYPTO PERPETUALS'} (${meta.universe}, ${flow.window.label} window, ${flow.window.scope})`);
-  out.push(`As of ${when}${meta.marketOpen === false ? ' (market closed: last session)' : ''}. Source: ${flow.source}.`);
-  out.push(`Breadth: ${flow.bullish.length} bullish, ${flow.rangebound.length} flat, ${flow.bearish.length} bearish of ${flow.assets.length}. Benchmark ${flow.benchmark?.symbol ?? 'n/a'} ${pct(flow.benchmark?.changePct)}.`);
+  out.push(b.title(flow.market, meta.universe, w.windowLabel(flow.window), w.windowScope(flow.window)));
+  out.push(b.asOf(when, meta.marketOpen === false, w.phrase(flow.source)));
+  out.push(b.breadth(flow.bullish.length, flow.rangebound.length, flow.bearish.length, flow.assets.length, flow.benchmark?.symbol ?? 'n/a', pct(flow.benchmark?.changePct)));
   out.push('');
-  out.push('SECTORS (median move):');
-  for (const s of flow.sectors) out.push(`  ${s.label.padEnd(20)} ${pct(s.changePct).padStart(8)}  up ${s.bullish} / flat ${s.rangebound} / down ${s.bearish}`);
+  out.push(b.sectors);
+  for (const s of flow.sectors) out.push(b.sectorLine(w.sector(s.id, s.label), pct(s.changePct), s.bullish, s.rangebound, s.bearish));
   const strongest = (list: FlowAsset[]) => [...list].filter(a => !a.isBenchmark).sort((a, b) => b.strength - a.strength).slice(0, top);
   out.push('');
-  out.push(`STRONGEST BULLISH (move + participation + checks):`);
-  for (const a of strongest(flow.bullish)) out.push('  ' + line(a));
+  out.push(b.bullish);
+  for (const a of strongest(flow.bullish)) out.push('  ' + line(a, lang));
   out.push('');
-  out.push(`STRONGEST BEARISH:`);
-  for (const a of strongest(flow.bearish)) out.push('  ' + line(a));
+  out.push(b.bearish);
+  for (const a of strongest(flow.bearish)) out.push('  ' + line(a, lang));
   out.push('');
-  out.push(flow.market === 'crypto'
-    ? 'Key: build-up reads price against open interest (long build-up = price up + OI up; short covering = up + OI down; short build-up = down + OI up; long unwinding = down + OI down). S/R = support/resistance from option walls (BTC, ETH) or volume shelves.'
-    : 'Key: build-up reads price against relative volume (RVOL = volume vs its usual pace for the time of day). S/R = put wall / call wall from listed option open interest, or volume shelves. Checks: participation, shorter window agrees, options or aggressor flow, benchmark agrees, sector agrees.');
-  out.push('Readings for information only, not investment advice.');
+  out.push(b.key[flow.market]);
+  out.push(b.disclaimer);
   return out.join('\n');
 }
 

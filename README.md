@@ -237,6 +237,7 @@ While the board runs, these are open on `http://localhost:5199`:
 | `GET /api/flow/crypto?window=4h&universe=top20` | Same for crypto, with a window and list |
 | `GET /api/flow/us?side=bullish&minChecks=4&limit=10` | Filtered setups, strongest first |
 | `GET /api/flow/us?format=text` | The plain-text brief (what **Copy for AI** copies) |
+| `GET /api/flow/us?format=text&lang=th` | The same brief in Thai (what **Copy for AI** copies when the board is set to ไทย) |
 | `GET /api/flow/us/NVDA` | One name in full, with its 5-minute candles |
 | `GET /api/market/us` | The raw market data the board is drawn from |
 
